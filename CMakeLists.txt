@@ -75,3 +75,34 @@ if(CPPCHECK)
     COMMENT "Running cppcheck"
     VERBATIM)
 endif()
+
+# Static analysis: cmake --build --preset x64-debug --target clang-tidy --parallel
+# .clang-tidy defines a custom check, which needs version 22. Visual Studio's own copy is used if none is on PATH.
+find_program(CLANG_TIDY clang-tidy HINTS "${CMAKE_GENERATOR_INSTANCE}/VC/Tools/Llvm/x64/bin")
+if(CLANG_TIDY)
+  execute_process(COMMAND ${CLANG_TIDY} --version OUTPUT_VARIABLE clang_tidy_version)
+  string(REGEX MATCH "version ([0-9]+)" clang_tidy_version "${clang_tidy_version}")
+  if(CMAKE_MATCH_1 GREATER_EQUAL 22)
+    set(tidy_sources src/core/comparison.cpp src/core/diff_engine.cpp src/core/text_decoding.cpp
+      src/core/unicode.cpp tests/diffcore_tests.cpp)
+    set(tidy_flags -std=c++20 -Isrc)
+    if(WIN32)
+      list(APPEND tidy_sources main.cpp src/platform/win32/diff_view.cpp src/platform/win32/file_reader.cpp
+        src/platform/win32/main_window.cpp)
+      list(APPEND tidy_flags -DUNICODE -D_UNICODE -DNOMINMAX -DWIN32_LEAN_AND_MEAN -D_WIN32_WINNT=0x0A00)
+    endif()
+    # One target per file, so that --parallel checks them at the same time.
+    add_custom_target(clang-tidy)
+    foreach(source IN LISTS tidy_sources)
+      get_filename_component(name ${source} NAME_WE)
+      add_custom_target(clang-tidy-${name}
+        COMMAND ${CLANG_TIDY} --experimental-custom-checks --quiet ${source} -- ${tidy_flags}
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        COMMENT "Running clang-tidy on ${source}"
+        VERBATIM)
+      add_dependencies(clang-tidy clang-tidy-${name})
+    endforeach()
+  else()
+    message(STATUS "The clang-tidy target needs clang-tidy 22 or later; ${CLANG_TIDY} is older")
+  endif()
+endif()
