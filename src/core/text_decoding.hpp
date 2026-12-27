@@ -5,7 +5,7 @@
 #include <string_view>
 
 struct LoadedText {
-    std::u16string text;        // line breaks are always CRLF, as Windows edit controls expect
+    std::u16string text; // line breaks are always CRLF, as Windows edit controls expect
     std::u16string description; // such as "UTF-8, LF"
 };
 

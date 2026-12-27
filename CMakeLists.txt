@@ -35,6 +35,7 @@ if(WIN32)
     src/platform/win32/file_reader.cpp src/platform/win32/file_reader.hpp
     src/platform/win32/main_window.cpp src/platform/win32/main_window.hpp
     src/platform/win32/win32_util.hpp
+    src/platform/win32/windows_api.hpp
     res/app.rc)
   target_compile_definitions(DiffChecker PRIVATE
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)

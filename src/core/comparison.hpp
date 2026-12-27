@@ -13,12 +13,12 @@ enum Side { Left = 0, Right = 1 };
 
 struct Options {
     bool ignoreWhitespace = false;
-    bool ignoreCase = false;
+    bool ignoreCase       = false;
 };
 
 struct Range { // half-open: [begin, end)
     int begin = 0;
-    int end = 0;
+    int end   = 0;
 };
 
 // A text split into lines, plus a case-folded copy used for comparing.
@@ -27,13 +27,24 @@ public:
     TextLines() = default;
     TextLines(std::u16string text, bool foldCase);
 
-    int count() const { return static_cast<int>(lines_.size()); }
-    std::u16string_view line(int i) const { return slice(text_, i); }
-    std::u16string_view folded(int i) const { return slice(folded_.empty() ? text_ : folded_, i); }
-    bool endsWithNewline() const { return endsWithNewline_; } // also true for empty text
+    int count() const {
+        return static_cast<int>(lines_.size());
+    }
+
+    std::u16string_view line(int i) const {
+        return slice(text_, i);
+    }
+
+    std::u16string_view folded(int i) const {
+        return slice(folded_.empty() ? text_ : folded_, i);
+    }
+
+    bool endsWithNewline() const {
+        return endsWithNewline_;
+    } // also true for empty text
 
 private:
-    std::u16string_view slice(const std::u16string &s, int i) const;
+    std::u16string_view slice(const std::u16string& s, int i) const;
 
     std::u16string text_;
     std::u16string folded_; // empty when case matters
@@ -43,8 +54,8 @@ private:
 
 // One row of the side-by-side view. A line number of -1 means "nothing on this side".
 struct Row {
-    int left = -1;
-    int right = -1;
+    int left     = -1;
+    int right    = -1;
     bool changed = false;
     bool similar = false; // both sides exist and are alike enough for word highlights
 };
@@ -52,9 +63,9 @@ struct Row {
 enum class InlineKind { Equal, Removed, Added };
 
 struct InlineRow {
-    int left = -1;
-    int right = -1;
-    int row = 0; // index of the matching side-by-side row
+    int left        = -1;
+    int right       = -1;
+    int row         = 0; // index of the matching side-by-side row
     InlineKind kind = InlineKind::Equal;
 };
 
@@ -74,16 +85,30 @@ public:
     Comparison() = default;
     Comparison(std::u16string left, std::u16string right, Options options);
 
-    const TextLines &text(Side side) const { return texts_[side]; }
-    const std::vector<Row> &rows() const { return rows_; }
-    const std::vector<InlineRow> &inlineRows() const { return inlineRows_; }
-    const std::vector<Block> &blocks() const { return blocks_; }
-    int maxColumns() const { return maxColumns_; }
+    const TextLines& text(Side side) const {
+        return texts_[side];
+    }
+
+    const std::vector<Row>& rows() const {
+        return rows_;
+    }
+
+    const std::vector<InlineRow>& inlineRows() const {
+        return inlineRows_;
+    }
+
+    const std::vector<Block>& blocks() const {
+        return blocks_;
+    }
+
+    int maxColumns() const {
+        return maxColumns_;
+    }
 
     Stats stats() const;
 
     // Changed character ranges within a row. Computed on first use, then cached.
-    const Highlights &highlights(int row) const;
+    const Highlights& highlights(int row) const;
 
     std::u16string unifiedDiff(std::u16string_view leftName, std::u16string_view rightName) const;
 
