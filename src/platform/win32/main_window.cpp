@@ -70,22 +70,23 @@ namespace {
     }
 
     bool copyToClipboard(HWND owner, const std::u16string& text) {
-        const size_t bytes   = (text.size() + 1) * sizeof(char16_t);
-        const HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, bytes);
-        if (!memory) {
+        const size_t bytes = (text.size() + 1) * sizeof(char16_t);
+        UniqueGlobal memory(GlobalAlloc(GMEM_MOVEABLE, bytes));
+        void* target = memory ? GlobalLock(memory.get()) : nullptr;
+        if (!target) {
             return false;
         }
-        std::memcpy(GlobalLock(memory), text.c_str(), bytes);
-        GlobalUnlock(memory);
-        bool copied = false;
-        if (OpenClipboard(owner)) {
-            EmptyClipboard();
-            copied = SetClipboardData(CF_UNICODETEXT, memory) != nullptr; // on success Windows owns the memory
-            CloseClipboard();
+        std::memcpy(target, text.c_str(), bytes);
+        GlobalUnlock(memory.get());
+        if (!OpenClipboard(owner)) {
+            return false;
         }
-        if (!copied) {
-            GlobalFree(memory);
+        EmptyClipboard();
+        const bool copied = SetClipboardData(CF_UNICODETEXT, memory.get()) != nullptr;
+        if (copied) {
+            static_cast<void>(memory.release()); // Windows owns it now
         }
+        CloseClipboard();
         return copied;
     }
 
@@ -213,15 +214,15 @@ void MainWindow::onCreate() {
     CheckDlgButton(hwnd_, IdSideBySide, BST_CHECKED);
 
     for (const Side side : {Left, Right}) {
-        panes_[side].open  = control(L"BUTTON", side == Left ? L"&Open..." : L"Open...", WS_TABSTOP | WS_GROUP,
-             IdOpenLeft + static_cast<int>(side));
-        panes_[side].label = control(L"STATIC", L"", SS_NOPREFIX | SS_PATHELLIPSIS, IdLabel);
+        const int id              = IdOpenLeft + static_cast<int>(side);
+        const wchar_t* const text = side == Left ? L"&Open..." : L"Open...";
+        panes_[side].open         = control(L"BUTTON", text, WS_TABSTOP | WS_GROUP, id);
+        panes_[side].label        = control(L"STATIC", L"", SS_NOPREFIX | SS_PATHELLIPSIS, IdLabel);
     }
+    constexpr DWORD kEditStyle = WS_TABSTOP | WS_BORDER | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_WANTRETURN
+                               | ES_AUTOVSCROLL | ES_AUTOHSCROLL | ES_NOHIDESEL;
     for (const Side side : {Left, Right}) {
-        const HWND edit   = control(L"EDIT", L"",
-              WS_TABSTOP | WS_BORDER | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL
-                  | ES_AUTOHSCROLL | ES_NOHIDESEL,
-              IdEditLeft + static_cast<int>(side));
+        const HWND edit   = control(L"EDIT", L"", kEditStyle, IdEditLeft + static_cast<int>(side));
         panes_[side].edit = edit;
         SendMessageW(edit, EM_SETLIMITTEXT, 0x7FFFFFFE, 0);
         SetWindowSubclass(edit, editProc, 1, 0);
@@ -501,7 +502,7 @@ void MainWindow::copyDiff() {
                                    : L"Could not copy. Another program may be using the clipboard.");
 }
 
-void MainWindow::updateLabel(Side side) {
+void MainWindow::updateLabel(Side side) const {
     const Pane& pane = panes_[side];
     std::wstring s   = side == Left ? L"Original: " : L"Changed: ";
     if (pane.path.empty()) {

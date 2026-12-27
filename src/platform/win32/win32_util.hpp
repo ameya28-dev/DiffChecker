@@ -9,6 +9,14 @@
 
 #include "platform/win32/windows_api.hpp"
 
+struct GlobalDeleter {
+    void operator()(HGLOBAL h) const {
+        GlobalFree(h);
+    }
+};
+
+using UniqueGlobal = std::unique_ptr<void, GlobalDeleter>;
+
 struct GdiDeleter {
     void operator()(HGDIOBJ h) const {
         DeleteObject(h);

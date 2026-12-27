@@ -47,13 +47,10 @@ namespace {
         const auto below = [&](unsigned n) { return static_cast<int>(random() % n); };
         for (int round = 0; round < 20000; ++round) {
             const auto alphabet = static_cast<unsigned>(1 + below(8));
+            const auto item     = [&] { return below(alphabet); };
             std::vector<int> a(static_cast<size_t>(below(40))), b(static_cast<size_t>(below(40)));
-            for (int& x : a) {
-                x = below(alphabet);
-            }
-            for (int& x : b) {
-                x = below(alphabet);
-            }
+            std::generate(a.begin(), a.end(), item);
+            std::generate(b.begin(), b.end(), item);
             const DiffFlags flags         = diffIds(a, b);
             const std::vector<int> common = unflagged(a, flags.left);
             CHECK(common == unflagged(b, flags.right));
@@ -63,13 +60,10 @@ namespace {
 
     void engineStaysValidPastTheCostLimit() {
         std::mt19937 random(7);
+        const auto item = [&] { return static_cast<int>(random() % 3000); };
         std::vector<int> a(20000), b(20000);
-        for (int& x : a) {
-            x = static_cast<int>(random() % 3000);
-        }
-        for (int& x : b) {
-            x = static_cast<int>(random() % 3000);
-        }
+        std::generate(a.begin(), a.end(), item);
+        std::generate(b.begin(), b.end(), item);
         const DiffFlags flags = diffIds(a, b);
         CHECK(unflagged(a, flags.left) == unflagged(b, flags.right));
     }

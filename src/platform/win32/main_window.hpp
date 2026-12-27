@@ -50,7 +50,7 @@ private:
     void swapSides();
     void copyDiff();
 
-    void updateLabel(Side side);
+    void updateLabel(Side side) const;
     void updateStatus();
 
     HINSTANCE instance_ = nullptr;

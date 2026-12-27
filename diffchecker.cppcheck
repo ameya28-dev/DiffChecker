@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="1">
+    <platform>win64</platform>
+    <includedir>
+        <dir name="src/"/>
+    </includedir>
+    <defines>
+        <define name="_WIN32"/>
+        <define name="UNICODE"/>
+        <define name="_UNICODE"/>
+    </defines>
+    <paths>
+        <dir name="main.cpp"/>
+        <dir name="src"/>
+        <dir name="tests"/>
+    </paths>
+    <libraries>
+        <library>windows</library>
+    </libraries>
+    <suppressions>
+        <!-- Notices, not problems: system headers are not analysed, and a summary is always printed. -->
+        <suppression>missingIncludeSystem</suppression>
+        <suppression>checkersReport</suppression>
+    </suppressions>
+</project>

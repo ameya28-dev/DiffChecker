@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
+#include <numeric>
 
 #include "core/diff_engine.hpp"
 #include "core/unicode.hpp"
@@ -101,13 +103,12 @@ namespace {
                 if (isSpace(s[begin])) {
                     return;
                 }
-                std::uint32_t h = 0;
-                for (size_t i = begin; i < end; ++i) {
-                    h = h * 31 + s[i];
-                }
-                const auto length = static_cast<std::uint16_t>(end - begin);
-                auto& bucket      = buckets[(h * 2654435761u) >> 26];
-                bucket            = static_cast<std::uint16_t>(bucket + length);
+                const std::u16string_view word = s.substr(begin, end - begin);
+                const auto h                   = std::accumulate(word.begin(), word.end(), std::uint32_t{0},
+                                      [](std::uint32_t hash, char16_t c) { return hash * 31 + c; });
+                const auto length              = static_cast<std::uint16_t>(end - begin);
+                auto& bucket                   = buckets[(h * 2654435761u) >> 26];
+                bucket                         = static_cast<std::uint16_t>(bucket + length);
                 total += length;
             });
         }
@@ -116,20 +117,15 @@ namespace {
             if (total == 0 || other.total == 0) {
                 return 0;
             }
-            int common = 0;
-            for (size_t i = 0; i < buckets.size(); ++i) {
-                common += std::min(buckets[i], other.buckets[i]);
-            }
+            const int common = std::transform_reduce(buckets.begin(), buckets.end(), other.buckets.begin(), 0,
+                std::plus<>{}, [](int a, int b) { return std::min(a, b); });
             return 200 * common / (total + other.total);
         }
     };
 
     int displayColumns(std::u16string_view s) {
-        int columns = 0;
-        for (char16_t c : s) {
-            columns += c == u'\t' ? kTabWidth - columns % kTabWidth : 1;
-        }
-        return columns;
+        return std::accumulate(s.begin(), s.end(), 0,
+            [](int columns, char16_t c) { return columns + (c == u'\t' ? kTabWidth - columns % kTabWidth : 1); });
     }
 
     std::u16string decimal(int value) {

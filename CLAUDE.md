@@ -10,6 +10,8 @@ tests build so far.
 - Build: `cmake --build --preset x64-debug` (or `x64-release`)
 - Test: `ctest --preset x64-debug`
 - Linux or macOS: use the `unix-debug` or `unix-release` preset for all three steps
+- Static analysis: `cmake --build --preset x64-debug --target cppcheck` (needs cppcheck; any finding fails it)
+- Format: `clang-format -i` on the `.cpp` and `.hpp` files
 - Run: `out/build/x64/Debug/DiffChecker.exe [left-file [right-file]]`
 
 `cl` does not need to be on PATH; CMake's Visual Studio generator finds it. If `cmake` is missing or too
@@ -25,12 +27,15 @@ old for the installed Visual Studio, use the bundled one under
 - `src/platform/win32/diff_view`: the control that draws a `Comparison`.
 - `src/platform/win32/main_window`: toolbar, edit panes, files, clipboard.
 - `src/platform/win32/file_reader`: reading files, and text in the system code page.
+- `src/platform/win32/windows_api`: the Windows headers, in the order they need. Include it, not `<windows.h>`.
 - `main.cpp`: the Win32 entry point. It stays in the project root.
 - `diffcore` is everything in `src/core`, and `tests/` covers it.
 
 ## Constraints
 
 - `src/core` makes no operating system calls. Its text is UTF-16 (`char16_t`) on every platform.
+- Code must be clang-formatted and have no cppcheck findings. Fix findings; suppress one only if it is wrong, with
+  an inline comment saying why. `diffchecker.cppcheck` holds the paths and suppressions, `CMakeLists.txt` the flags.
 - Stick to standard C++: no compiler extensions, and include guards (`DIFFCHECKER_<PATH>_HPP`) instead of
   `#pragma once`. Windows types and calling conventions stay in `src/platform/win32` and `main.cpp`.
 - C++ headers are `.hpp`; `.h` is only for C headers. Include project headers relative to `src/` (no `../` or

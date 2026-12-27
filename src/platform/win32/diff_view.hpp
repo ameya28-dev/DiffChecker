@@ -25,9 +25,10 @@ public:
     void setInline(bool on);
     void setFont(HFONT font, int dpi);
 
+    // -1 when there are no differences.
     int currentBlock() const {
         return current_;
-    } // -1 when there are no differences
+    }
 
     void goToBlock(int index); // wraps around at both ends
 

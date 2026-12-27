@@ -39,9 +39,10 @@ public:
         return slice(folded_.empty() ? text_ : folded_, i);
     }
 
+    // Also true for empty text.
     bool endsWithNewline() const {
         return endsWithNewline_;
-    } // also true for empty text
+    }
 
 private:
     std::u16string_view slice(const std::u16string& s, int i) const;
@@ -108,7 +109,7 @@ public:
     Stats stats() const;
 
     // Changed character ranges within a row. Computed on first use, then cached.
-    const Highlights& highlights(int row) const;
+    const Highlights& highlights(int rowIndex) const;
 
     std::u16string unifiedDiff(std::u16string_view leftName, std::u16string_view rightName) const;
 
