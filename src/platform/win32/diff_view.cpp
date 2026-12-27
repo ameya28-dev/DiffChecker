@@ -14,13 +14,13 @@ namespace {
     constexpr COLORREF kCurrent = RGB(9, 105, 218), kStripWindow = RGB(214, 220, 228);
     constexpr COLORREF kStripRemoved = RGB(224, 82, 82), kStripAdded = RGB(46, 160, 67);
 
-    void fill(HDC dc, int left, int top, int right, int bottom, COLORREF color) {
+    void fill(const HDC dc, const int left, const int top, const int right, const int bottom, const COLORREF color) {
         const RECT r{left, top, right, bottom};
         SetBkColor(dc, color);
         ExtTextOutW(dc, 0, 0, ETO_OPAQUE, &r, nullptr, 0, nullptr);
     }
 
-    void drawSign(HDC dc, int x, int y, bool added) {
+    void drawSign(const HDC dc, const int x, const int y, const bool added) {
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, added ? kAddedSign : kRemovedSign);
         TextOutW(dc, x, y, added ? L"+" : L"\x2212", 1);
@@ -28,7 +28,7 @@ namespace {
 
 } // namespace
 
-HWND DiffView::create(HWND parent, int id, HINSTANCE instance) {
+HWND DiffView::create(const HWND parent, const int id, const HINSTANCE instance) {
     WNDCLASSW wc{};
     wc.lpfnWndProc   = windowProc<DiffView>;
     wc.hInstance     = instance;
@@ -46,7 +46,7 @@ void DiffView::setComparison(Comparison comparison) {
     goToBlock(0);
 }
 
-void DiffView::setInline(bool on) {
+void DiffView::setInline(const bool on) {
     if (on == inline_) {
         return;
     }
@@ -56,7 +56,7 @@ void DiffView::setInline(bool on) {
     goToBlock(std::max(0, current_));
 }
 
-void DiffView::setFont(HFONT font, int dpi) {
+void DiffView::setFont(const HFONT font, const int dpi) {
     font_             = font;
     dpi_              = dpi;
     const HDC dc      = GetDC(hwnd_);
@@ -70,7 +70,7 @@ void DiffView::setFont(HFONT font, int dpi) {
     scrollTo(top_, column_);
 }
 
-void DiffView::goToBlock(int index) {
+void DiffView::goToBlock(const int index) {
     const int count = static_cast<int>(comparison_.blocks().size());
     if (count > 0) {
         current_       = index < 0 ? count - 1 : index >= count ? 0 : index;
@@ -113,7 +113,7 @@ int DiffView::visibleColumns() const {
     return std::max(1, text / charWidth_);
 }
 
-void DiffView::scrollTo(int top, int column) {
+void DiffView::scrollTo(const int top, const int column) {
     top_    = std::max(0, std::min(top, totalRows() - visibleRows()));
     column_ = std::max(0, std::min(column, comparison_.maxColumns() + 2 - visibleColumns()));
     updateScrollBars();
@@ -134,7 +134,7 @@ void DiffView::updateScrollBars() {
     SetScrollInfo(hwnd_, SB_HORZ, &si, TRUE);
 }
 
-void DiffView::onScroll(bool vertical, int request) {
+void DiffView::onScroll(const bool vertical, const int request) {
     SCROLLINFO si{};
     si.cbSize = sizeof si;
     si.fMask  = SIF_ALL;
@@ -174,7 +174,7 @@ void DiffView::onScroll(bool vertical, int request) {
     }
 }
 
-void DiffView::onWheel(UINT message, WPARAM w) {
+void DiffView::onWheel(const UINT message, WPARAM w) {
     UINT lines = 3;
     SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
     if (lines == WHEEL_PAGESCROLL) {
@@ -192,7 +192,7 @@ void DiffView::onWheel(UINT message, WPARAM w) {
     }
 }
 
-void DiffView::onKey(WPARAM key) {
+void DiffView::onKey(const WPARAM key) {
     const bool control = GetKeyState(VK_CONTROL) < 0;
     switch (key) {
     case VK_UP:
@@ -229,7 +229,7 @@ void DiffView::onKey(WPARAM key) {
     }
 }
 
-void DiffView::onStripDrag(int y) {
+void DiffView::onStripDrag(const int y) {
     if (totalRows() == 0) {
         return;
     }
@@ -239,15 +239,15 @@ void DiffView::onStripDrag(int y) {
     scrollTo(MulDiv(std::max(0, y), totalRows(), height) - visibleRows() / 2, column_);
 }
 
-LRESULT DiffView::handle(UINT message, WPARAM w, LPARAM l) {
+LRESULT DiffView::handle(const UINT message, WPARAM w, LPARAM l) {
     switch (message) {
     case WM_GETDLGCODE:
         return DLGC_WANTARROWS;
-    case WM_ERASEBKGND:
-        return 1;
     case WM_SIZE:
         scrollTo(top_, column_);
         return 0;
+    case WM_ERASEBKGND:
+        return 1;
     case WM_PAINT:
         onPaint();
         return 0;
@@ -306,7 +306,7 @@ void DiffView::onPaint() {
     EndPaint(hwnd_, &ps);
 }
 
-void DiffView::paint(HDC dc, const RECT& client) {
+void DiffView::paint(const HDC dc, const RECT& client) {
     const int width = client.right - stripWidth();
     fill(dc, 0, 0, client.right, client.bottom, kBackground);
     Range current{-1, -1};
@@ -330,7 +330,7 @@ void DiffView::paint(HDC dc, const RECT& client) {
     paintStrip(dc, client);
 }
 
-void DiffView::paintSideBySideRow(HDC dc, int index, int y, int width) {
+void DiffView::paintSideBySideRow(const HDC dc, const int index, const int y, const int width) {
     const Row& row                      = comparison_.rows()[static_cast<size_t>(index)];
     const Comparison::Highlights& marks = comparison_.highlights(index);
     const int bottom = y + rowHeight_, gutter = gutterWidth();
@@ -354,7 +354,7 @@ void DiffView::paintSideBySideRow(HDC dc, int index, int y, int width) {
     }
 }
 
-void DiffView::paintInlineRow(HDC dc, int index, int y, int width) {
+void DiffView::paintInlineRow(const HDC dc, const int index, const int y, const int width) {
     const InlineRow& row                = comparison_.inlineRows()[static_cast<size_t>(index)];
     const Comparison::Highlights& marks = comparison_.highlights(row.row);
     const bool added                    = row.kind == InlineKind::Added;
@@ -378,14 +378,14 @@ void DiffView::paintInlineRow(HDC dc, int index, int y, int width) {
 }
 
 // Overview of the whole comparison: every change, plus the part now on screen.
-void DiffView::paintStrip(HDC dc, const RECT& client) {
+void DiffView::paintStrip(const HDC dc, const RECT& client) {
     const int left = client.right - stripWidth(), right = client.right, total = totalRows();
     fill(dc, left, 0, right, client.bottom, kEmpty);
     if (total == 0) {
         return;
     }
     const int height = static_cast<int>(std::min<LONGLONG>(client.bottom, static_cast<LONGLONG>(total) * rowHeight_));
-    const auto toY   = [&](int row) { return MulDiv(row, height, total); };
+    const auto toY   = [&](const int row) { return MulDiv(row, height, total); };
     fill(dc, left, toY(top_), right, toY(std::min(total, top_ + visibleRows())), kStripWindow);
     const int pad = scale(2), middle = (left + right) / 2;
     for (const Block& block : comparison_.blocks()) {
@@ -405,7 +405,7 @@ void DiffView::paintStrip(HDC dc, const RECT& client) {
     }
 }
 
-void DiffView::drawNumber(HDC dc, int x, int y, int line) {
+void DiffView::drawNumber(const HDC dc, const int x, const int y, const int line) {
     const std::wstring s = std::to_wstring(line + 1);
     const int length     = static_cast<int>(s.size());
     SetBkMode(dc, TRANSPARENT);
@@ -414,8 +414,8 @@ void DiffView::drawNumber(HDC dc, int x, int y, int line) {
 }
 
 // Draws the part of a line that is on screen, so very long lines stay fast.
-void DiffView::drawText(
-    HDC dc, int x, int y, int right, std::u16string_view s, const std::vector<Range>& marks, COLORREF markColor) {
+void DiffView::drawText(const HDC dc, const int x, const int y, const int right, const std::u16string_view s,
+    const std::vector<Range>& marks, const COLORREF markColor) {
     if (right <= x) {
         return;
     }

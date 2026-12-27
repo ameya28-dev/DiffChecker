@@ -11,13 +11,13 @@ namespace {
     constexpr LONGLONG kMaxFileSize = 64ll * 1024 * 1024;
 
     struct HandleCloser {
-        void operator()(HANDLE h) const {
+        void operator()(const HANDLE h) const {
             CloseHandle(h);
         }
     };
 
     // Text that is not Unicode is in the system code page.
-    std::u16string decodeSystemCodePage(std::string_view bytes) {
+    std::u16string decodeSystemCodePage(const std::string_view bytes) {
         if (bytes.empty()) {
             return {};
         }

@@ -15,7 +15,7 @@ namespace {
         return after == std::begin(ranges) || c > after[-1].last ? nullptr : after - 1;
     }
 
-    char32_t lowerCodePoint(char32_t c) {
+    char32_t lowerCodePoint(const char32_t c) {
         const LowerRange* range = findRange(kLowerRanges, c);
         if (!range || (c - range->first) % static_cast<char32_t>(range->step) != 0) {
             return c;
@@ -25,7 +25,7 @@ namespace {
 
 } // namespace
 
-bool isLetterOrDigit(char16_t c) {
+bool isLetterOrDigit(const char16_t c) {
     if (c < 0x80) {
         return (c >= u'0' && c <= u'9') || (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z');
     }
@@ -49,7 +49,7 @@ void toLower(std::u16string& s) {
     }
 }
 
-void appendCodePoint(std::u16string& out, char32_t c) {
+void appendCodePoint(std::u16string& out, const char32_t c) {
     if (c < 0x10000) {
         out += static_cast<char16_t>(c);
     } else {

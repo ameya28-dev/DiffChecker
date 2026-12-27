@@ -13,7 +13,7 @@ class MainWindow {
 public:
     bool create(HINSTANCE instance, int showCommand);
     void openFromCommandLine();
-    int run();
+    int run() const;
 
     LRESULT handle(UINT message, WPARAM w, LPARAM l);
     HWND hwnd_ = nullptr;

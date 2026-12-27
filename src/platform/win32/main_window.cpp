@@ -53,7 +53,8 @@ namespace {
     };
 
     // Pasted text can use bare LF line breaks, which an edit control may show as one long line.
-    LRESULT CALLBACK editProc(HWND hwnd, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+    LRESULT CALLBACK editProc(
+        const HWND hwnd, const UINT message, const WPARAM w, const LPARAM l, UINT_PTR, DWORD_PTR) {
         if (message == WM_PASTE && IsClipboardFormatAvailable(CF_UNICODETEXT) && OpenClipboard(hwnd)) {
             std::u16string text;
             if (const HANDLE data = GetClipboardData(CF_UNICODETEXT)) {
@@ -69,7 +70,7 @@ namespace {
         return DefSubclassProc(hwnd, message, w, l);
     }
 
-    bool copyToClipboard(HWND owner, const std::u16string& text) {
+    bool copyToClipboard(const HWND owner, const std::u16string& text) {
         const size_t bytes = (text.size() + 1) * sizeof(char16_t);
         UniqueGlobal memory(GlobalAlloc(GMEM_MOVEABLE, bytes));
         void* target = memory ? GlobalLock(memory.get()) : nullptr;
@@ -82,9 +83,10 @@ namespace {
             return false;
         }
         EmptyClipboard();
-        const bool copied = SetClipboardData(CF_UNICODETEXT, memory.get()) != nullptr;
-        if (copied) {
-            static_cast<void>(memory.release()); // Windows owns it now
+        const HGLOBAL given = memory.release();
+        const bool copied   = SetClipboardData(CF_UNICODETEXT, given) != nullptr;
+        if (!copied) {
+            memory.reset(given); // Windows only owns it on success
         }
         CloseClipboard();
         return copied;
@@ -92,9 +94,9 @@ namespace {
 
 } // namespace
 
-bool MainWindow::create(HINSTANCE instance, int showCommand) {
+bool MainWindow::create(const HINSTANCE instance, const int showCommand) {
     instance_ = instance;
-    INITCOMMONCONTROLSEX controls{sizeof controls, ICC_STANDARD_CLASSES};
+    const INITCOMMONCONTROLSEX controls{sizeof controls, ICC_STANDARD_CLASSES};
     InitCommonControlsEx(&controls);
 
     WNDCLASSW wc{};
@@ -132,7 +134,7 @@ void MainWindow::openFromCommandLine() {
     }
 }
 
-int MainWindow::run() {
+int MainWindow::run() const {
     ACCEL keys[] = {
         {FVIRTKEY, VK_F5, IdToggle},
         {FVIRTKEY, VK_ESCAPE, IDCANCEL},
@@ -155,7 +157,7 @@ int MainWindow::run() {
     return static_cast<int>(message.wParam);
 }
 
-LRESULT MainWindow::handle(UINT message, WPARAM w, LPARAM l) {
+LRESULT MainWindow::handle(const UINT message, WPARAM w, const LPARAM l) {
     switch (message) {
     case WM_CREATE:
         onCreate();
@@ -201,7 +203,7 @@ LRESULT MainWindow::handle(UINT message, WPARAM w, LPARAM l) {
     return DefWindowProcW(hwnd_, message, w, l);
 }
 
-HWND MainWindow::control(const wchar_t* className, const wchar_t* text, DWORD style, int id) {
+HWND MainWindow::control(const wchar_t* const className, const wchar_t* const text, const DWORD style, const int id) {
     return CreateWindowExW(0, className, text, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | style, 0, 0, 0, 0, hwnd_,
         reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), instance_, nullptr);
 }
@@ -244,7 +246,7 @@ void MainWindow::updateFonts() {
     UniqueFont ui(CreateFontIndirectW(&metrics.lfMessageFont));
     UniqueFont mono(CreateFontW(-MulDiv(10, dpi_, 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas"));
-    const auto apply = [](HWND hwnd, const UniqueFont& font) {
+    const auto apply = [](const HWND hwnd, const UniqueFont& font) {
         SendMessageW(hwnd, WM_SETFONT, reinterpret_cast<WPARAM>(font.get()), TRUE);
     };
     for (const ToolbarItem& item : kToolbar) {
@@ -292,7 +294,7 @@ void MainWindow::layout() {
     InvalidateRect(hwnd_, nullptr, TRUE);
 }
 
-void MainWindow::onCommand(int id, int notification) {
+void MainWindow::onCommand(const int id, const int notification) {
     switch (id) {
     case IdToggle:
         if (showingDiff_) {
@@ -356,7 +358,7 @@ void MainWindow::onCommand(int id, int notification) {
     }
 }
 
-void MainWindow::onEdited(Side side) {
+void MainWindow::onEdited(const Side side) {
     Pane& pane = panes_[side];
     if (pane.path.empty()) {
         return;
@@ -373,7 +375,7 @@ void MainWindow::onEdited(Side side) {
 }
 
 // One file goes to the pane it was dropped on. Two files are compared right away.
-void MainWindow::onDrop(HDROP drop) {
+void MainWindow::onDrop(const HDROP drop) {
     std::array<std::wstring, 2> paths;
     const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
     for (UINT i = 0; i < std::min<UINT>(count, 2); ++i) {
@@ -436,13 +438,13 @@ void MainWindow::refreshDiff() {
     }
 }
 
-void MainWindow::setEditText(Side side, const std::u16string& text) {
+void MainWindow::setEditText(const Side side, const std::u16string& text) {
     settingText_ = true;
     SetWindowTextW(panes_[side].edit, asWide(text.c_str()));
     settingText_ = false;
 }
 
-bool MainWindow::loadFile(Side side, const std::wstring& path) {
+bool MainWindow::loadFile(const Side side, const std::wstring& path) {
     std::wstring error;
     std::optional<LoadedText> file = loadTextFile(path, error);
     if (!file) {
@@ -458,7 +460,7 @@ bool MainWindow::loadFile(Side side, const std::wstring& path) {
     return true;
 }
 
-void MainWindow::chooseFile(Side side) {
+void MainWindow::chooseFile(const Side side) {
     std::wstring path(32768, L'\0');
     OPENFILENAMEW dialog{};
     dialog.lStructSize = sizeof dialog;
@@ -493,7 +495,7 @@ void MainWindow::copyDiff() {
     if (!showingDiff_ || view_.comparison().blocks().empty()) {
         return;
     }
-    const auto name = [this](Side side, const char16_t* fallback) {
+    const auto name = [this](const Side side, const char16_t* const fallback) {
         return std::u16string(panes_[side].path.empty() ? fallback : asUtf16(panes_[side].path.c_str()));
     };
     const bool copied =
@@ -502,7 +504,7 @@ void MainWindow::copyDiff() {
                                    : L"Could not copy. Another program may be using the clipboard.");
 }
 
-void MainWindow::updateLabel(Side side) const {
+void MainWindow::updateLabel(const Side side) const {
     const Pane& pane = panes_[side];
     std::wstring s   = side == Left ? L"Original: " : L"Changed: ";
     if (pane.path.empty()) {

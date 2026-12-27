@@ -10,20 +10,20 @@
 
 namespace {
 
-    bool isSpace(char16_t c) {
+    bool isSpace(const char16_t c) {
         return c == u' ' || c == u'\t' || c == 0xA0 || c == 0x3000 || c == u'\f' || c == u'\v';
     }
 
-    bool isWordChar(char16_t c) {
+    bool isWordChar(const char16_t c) {
         return c == u'_' || (!isSpace(c) && isLetterOrDigit(c));
     }
 
     // Gives equal strings the same id. The views passed in must outlive the interner.
     class Interner {
     public:
-        explicit Interner(bool ignoreWhitespace) : ids_(16, Hash{ignoreWhitespace}, Equal{ignoreWhitespace}) {}
+        explicit Interner(const bool ignoreWhitespace) : ids_(16, Hash{ignoreWhitespace}, Equal{ignoreWhitespace}) {}
 
-        int id(std::u16string_view s) {
+        int id(const std::u16string_view s) {
             return ids_.try_emplace(s, static_cast<int>(ids_.size())).first->second;
         }
 
@@ -33,7 +33,7 @@ namespace {
 
             size_t operator()(std::u16string_view s) const {
                 std::uint64_t h = 14695981039346656037ull;
-                for (char16_t c : s) {
+                for (const char16_t c : s) {
                     if (!skipSpace || !isSpace(c)) {
                         h = (h ^ c) * 1099511628211ull;
                     }
@@ -45,7 +45,7 @@ namespace {
         struct Equal {
             bool skipSpace;
 
-            bool operator()(std::u16string_view a, std::u16string_view b) const {
+            bool operator()(const std::u16string_view a, const std::u16string_view b) const {
                 if (!skipSpace) {
                     return a == b;
                 }
@@ -72,7 +72,7 @@ namespace {
 
     // Calls f(begin, end) for each token: a word, a run of spaces, or one symbol.
     template <class F>
-    void forEachToken(std::u16string_view s, F f) {
+    void forEachToken(const std::u16string_view s, F f) {
         for (size_t begin = 0; begin < s.size();) {
             size_t end = begin + 1;
             if (isSpace(s[begin])) {
@@ -99,43 +99,44 @@ namespace {
 
         explicit Fingerprint(std::u16string_view s) {
             s = s.substr(0, kMaxChars);
-            forEachToken(s, [&](size_t begin, size_t end) {
+            forEachToken(s, [&](const size_t begin, const size_t end) {
                 if (isSpace(s[begin])) {
                     return;
                 }
                 const std::u16string_view word = s.substr(begin, end - begin);
-                const auto h                   = std::accumulate(word.begin(), word.end(), std::uint32_t{0},
-                                      [](std::uint32_t hash, char16_t c) { return hash * 31 + c; });
-                const auto length              = static_cast<std::uint16_t>(end - begin);
-                auto& bucket                   = buckets[(h * 2654435761u) >> 26];
-                bucket                         = static_cast<std::uint16_t>(bucket + length);
+                const auto mix    = [](const std::uint32_t hash, const char16_t c) { return hash * 31 + c; };
+                const auto h      = std::accumulate(word.begin(), word.end(), std::uint32_t{0}, mix);
+                const auto length = static_cast<std::uint16_t>(end - begin);
+                auto& bucket      = buckets[(h * 2654435761u) >> 26];
+                bucket            = static_cast<std::uint16_t>(bucket + length);
                 total += length;
             });
         }
 
-        int similarity(const Fingerprint& other) const { // percent
+        [[nodiscard]] int similarity(const Fingerprint& other) const { // percent
             if (total == 0 || other.total == 0) {
                 return 0;
             }
             const int common = std::transform_reduce(buckets.begin(), buckets.end(), other.buckets.begin(), 0,
-                std::plus<>{}, [](int a, int b) { return std::min(a, b); });
+                std::plus<>{}, [](const int a, const int b) { return std::min(a, b); });
             return 200 * common / (total + other.total);
         }
     };
 
-    int displayColumns(std::u16string_view s) {
-        return std::accumulate(s.begin(), s.end(), 0,
-            [](int columns, char16_t c) { return columns + (c == u'\t' ? kTabWidth - columns % kTabWidth : 1); });
+    int displayColumns(const std::u16string_view s) {
+        return std::accumulate(s.begin(), s.end(), 0, [](const int columns, const char16_t c) {
+            return columns + (c == u'\t' ? kTabWidth - columns % kTabWidth : 1);
+        });
     }
 
-    std::u16string decimal(int value) {
+    std::u16string decimal(const int value) {
         const std::string s = std::to_string(value);
         return {s.begin(), s.end()};
     }
 
 } // namespace
 
-TextLines::TextLines(std::u16string text, bool foldCase) : text_(std::move(text)) {
+TextLines::TextLines(std::u16string text, const bool foldCase) : text_(std::move(text)) {
     if (foldCase && !text_.empty()) {
         folded_ = text_;
         toLower(folded_);
@@ -159,7 +160,7 @@ TextLines::TextLines(std::u16string text, bool foldCase) : text_(std::move(text)
     }
 }
 
-std::u16string_view TextLines::slice(const std::u16string& s, int i) const {
+std::u16string_view TextLines::slice(const std::u16string& s, const int i) const {
     const Range r = lines_[static_cast<size_t>(i)];
     return std::u16string_view(s).substr(static_cast<size_t>(r.begin), static_cast<size_t>(r.end - r.begin));
 }
@@ -169,7 +170,7 @@ Comparison::Comparison(std::u16string left, std::u16string right, Options option
       texts_{TextLines(std::move(left), options.ignoreCase), TextLines(std::move(right), options.ignoreCase)} {
     Interner interner(options.ignoreWhitespace);
     std::array<std::vector<int>, 2> ids;
-    for (int side : {Left, Right}) {
+    for (const int side : {Left, Right}) {
         const TextLines& t = texts_[side];
         ids[side].reserve(static_cast<size_t>(t.count()));
         for (int i = 0; i < t.count(); ++i) {
@@ -226,7 +227,7 @@ void Comparison::addBlock(Range left, Range right) {
             b.emplace_back(texts_[Right].folded(j));
         }
 
-        const auto at = [m](int i, int j) {
+        const auto at = [m](const int i, const int j) {
             return static_cast<size_t>(i) * static_cast<size_t>(m + 1) + static_cast<size_t>(j);
         };
         std::vector<int> best(at(n, m) + 1), score(at(n, m) + 1);
@@ -289,7 +290,7 @@ Stats Comparison::stats() const {
     return s;
 }
 
-const Comparison::Highlights& Comparison::highlights(int rowIndex) const {
+const Comparison::Highlights& Comparison::highlights(const int rowIndex) const {
     static const Highlights none;
     const Row& row = rows_[static_cast<size_t>(rowIndex)];
     if (!row.similar) {
@@ -303,9 +304,9 @@ const Comparison::Highlights& Comparison::highlights(int rowIndex) const {
     Interner interner(options_.ignoreWhitespace);
     std::array<std::vector<int>, 2> ids;
     std::array<std::vector<Range>, 2> tokens;
-    for (int side : {Left, Right}) {
+    for (const int side : {Left, Right}) {
         const std::u16string_view s = texts_[side].folded(side == Left ? row.left : row.right);
-        forEachToken(s, [&](size_t begin, size_t end) {
+        forEachToken(s, [&](const size_t begin, const size_t end) {
             if (options_.ignoreWhitespace && isSpace(s[begin])) {
                 return;
             }
@@ -314,7 +315,7 @@ const Comparison::Highlights& Comparison::highlights(int rowIndex) const {
         });
     }
     const DiffFlags flags = diffIds(ids[Left], ids[Right]);
-    for (int side : {Left, Right}) {
+    for (const int side : {Left, Right}) {
         const std::vector<bool>& changed = side == Left ? flags.left : flags.right;
         std::vector<Range>& out          = entry->second[side];
         for (size_t i = 0; i < changed.size(); ++i) {
@@ -331,12 +332,12 @@ const Comparison::Highlights& Comparison::highlights(int rowIndex) const {
     return entry->second;
 }
 
-std::u16string Comparison::unifiedDiff(std::u16string_view leftName, std::u16string_view rightName) const {
+std::u16string Comparison::unifiedDiff(const std::u16string_view leftName, const std::u16string_view rightName) const {
     constexpr int kContext = 3;
     std::u16string out;
     out.append(u"--- ").append(leftName).append(u"\r\n+++ ").append(rightName).append(u"\r\n");
 
-    const auto range = [](int before, int count) {
+    const auto range = [](const int before, const int count) {
         return decimal(count > 0 ? before + 1 : before) + u"," + decimal(count);
     };
     int leftSeen = 0, rightSeen = 0; // lines before `position`
@@ -349,7 +350,7 @@ std::u16string Comparison::unifiedDiff(std::u16string_view leftName, std::u16str
         }
         const int begin    = std::max(0, blocks_[i].inlineRows.begin - kContext);
         const int end      = std::min(static_cast<int>(inlineRows_.size()), blocks_[last].inlineRows.end + kContext);
-        const auto countTo = [&](int target, int& l, int& r) {
+        const auto countTo = [&](const int target, int& l, int& r) {
             for (; position < target; ++position) {
                 l += inlineRows_[static_cast<size_t>(position)].left >= 0;
                 r += inlineRows_[static_cast<size_t>(position)].right >= 0;

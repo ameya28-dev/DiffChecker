@@ -8,7 +8,7 @@
 namespace {
 
     // Returns nothing if any byte is not valid UTF-8.
-    std::optional<std::u16string> fromUtf8(std::string_view bytes) {
+    std::optional<std::u16string> fromUtf8(const std::string_view bytes) {
         std::u16string out;
         out.reserve(bytes.size());
         for (size_t i = 0; i < bytes.size();) {
@@ -41,7 +41,7 @@ namespace {
         return out;
     }
 
-    std::u16string fromUtf16(std::string_view bytes, bool bigEndian) {
+    std::u16string fromUtf16(const std::string_view bytes, const bool bigEndian) {
         std::u16string out(bytes.size() / 2, u'\0');
         for (size_t i = 0; i < out.size(); ++i) {
             const auto first  = static_cast<unsigned char>(bytes[2 * i]);
@@ -51,7 +51,7 @@ namespace {
         return out;
     }
 
-    const char16_t* describeLineBreaks(std::u16string_view s) {
+    const char16_t* describeLineBreaks(const std::u16string_view s) {
         bool crlf = false, lf = false, cr = false;
         for (size_t i = 0; i < s.size(); ++i) {
             if (s[i] == u'\n') {
@@ -72,7 +72,7 @@ namespace {
 
 } // namespace
 
-std::u16string withCrlf(std::u16string_view s) {
+std::u16string withCrlf(const std::u16string_view s) {
     std::u16string out;
     out.reserve(s.size() + s.size() / 16);
     for (size_t i = 0; i < s.size(); ++i) {
@@ -102,7 +102,7 @@ std::u16string decodeWindows1252(std::string_view bytes) {
     return out;
 }
 
-LoadedText decodeText(std::string_view bytes, LegacyDecoder legacy) {
+LoadedText decodeText(std::string_view bytes, const LegacyDecoder legacy) {
     std::u16string text;
     const char16_t* encoding = u"UTF-8";
     if (bytes.starts_with("\xFF\xFE")) {

@@ -43,8 +43,9 @@ namespace {
     }
 
     void engineMatchesBruteForce() {
+        // NOLINTNEXTLINE(cert-msc51-cpp): a fixed seed makes failures repeatable
         std::mt19937 random(5);
-        const auto below = [&](unsigned n) { return static_cast<int>(random() % n); };
+        const auto below = [&](const unsigned n) { return static_cast<int>(random() % n); };
         for (int round = 0; round < 20000; ++round) {
             const auto alphabet = static_cast<unsigned>(1 + below(8));
             const auto item     = [&] { return below(alphabet); };
@@ -59,6 +60,7 @@ namespace {
     }
 
     void engineStaysValidPastTheCostLimit() {
+        // NOLINTNEXTLINE(cert-msc51-cpp): a fixed seed makes failures repeatable
         std::mt19937 random(7);
         const auto item = [&] { return static_cast<int>(random() % 3000); };
         std::vector<int> a(20000), b(20000);

@@ -10,7 +10,7 @@ namespace {
 
     class Differ {
     public:
-        Differ(std::span<const int> a, std::span<const int> b)
+        Differ(const std::span<const int> a, const std::span<const int> b)
             : a_(a.data()), b_(b.data()), n_(static_cast<int>(a.size())), m_(static_cast<int>(b.size())),
               forward_(a.size() + b.size() + 5), backward_(a.size() + b.size() + 5) {
             flags_.left.assign(a.size(), false);
@@ -28,12 +28,17 @@ namespace {
         };
 
         // Diagonals are numbered k = x - y, from -m to n.
-        int& fwd(int k) {
-            return forward_[static_cast<size_t>(k + m_ + 2)];
+        [[nodiscard]] size_t slot(const int k) const {
+            const int index = k + m_ + 2;
+            return static_cast<size_t>(index);
         }
 
-        int& bwd(int k) {
-            return backward_[static_cast<size_t>(k + m_ + 2)];
+        int& fwd(const int k) {
+            return forward_[slot(k)];
+        }
+
+        int& bwd(const int k) {
+            return backward_[slot(k)];
         }
 
         void solve(int a0, int a1, int b0, int b1) {
@@ -68,7 +73,7 @@ namespace {
             const int kLow = a0 - b1, kHigh = a1 - b0;
             const int kStart = a0 - b0, kEnd = a1 - b1;
             const bool odd     = ((kStart - kEnd) & 1) != 0;
-            const auto outside = [&](int x, int k) { return x < a0 || x > a1 || x - k < b0 || x - k > b1; };
+            const auto outside = [&](const int x, const int k) { return x < a0 || x > a1 || x - k < b0 || x - k > b1; };
             int fMin = kStart, fMax = kStart, bMin = kEnd, bMax = kEnd;
             fwd(kStart) = a0;
             bwd(kEnd)   = a1;
@@ -147,6 +152,6 @@ namespace {
 
 } // namespace
 
-DiffFlags diffIds(std::span<const int> left, std::span<const int> right) {
+DiffFlags diffIds(const std::span<const int> left, const std::span<const int> right) {
     return Differ(left, right).run();
 }
