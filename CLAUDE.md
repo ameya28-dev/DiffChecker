@@ -1,8 +1,8 @@
 # Diff Checker
 
-Lightweight, offline diff tool. C++20 and CMake, with shared code for everything but the windows, and a native UI per platform. Windows
-(plain Win32 API, MSVC) works today. Linux (GTK 4) and macOS (AppKit) are planned; there, only the shared
-code and its tests build so far.
+Lightweight, offline diff tool. C++20 and CMake, with shared code for everything but the windows, and a native UI
+per platform. Windows (plain Win32 API, MSVC) works today. Linux (GTK 4) and macOS (AppKit) are planned; there, only
+the shared code and its tests build so far.
 
 ## Commands
 
@@ -38,7 +38,8 @@ old for the installed Visual Studio, use the bundled one under
 
 ## Constraints
 
-- `src/core` and `src/app` make no operating system calls. Behaviour that every platform needs goes there, not in a UI. Their text is UTF-16 (`char16_t`) on every platform.
+- `src/core` and `src/app` make no operating system calls. Behaviour that every platform needs goes there, not
+  in a UI. Their text is UTF-16 (`char16_t`) on every platform.
 - Code must be clang-formatted and have no cppcheck findings. Fix findings; suppress one only if it is wrong, with
   an inline comment saying why. `diffchecker.cppcheck` holds the paths and suppressions, `CMakeLists.txt` the flags.
 - Before finishing a change, run the `cppcheck` and `clang-tidy` targets and add no new findings. `.clang-tidy` turns
