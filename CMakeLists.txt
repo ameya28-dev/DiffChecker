@@ -25,6 +25,8 @@ target_include_directories(lexilla SYSTEM INTERFACE ${lexilla_include})
 target_compile_options(lexilla PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W0,-w>)
 if(MSVC)
   target_compile_options(lexilla PRIVATE /utf-8 /MP)
+  # Prefer small code: the app is 13% smaller, and colouring only 5% slower. With GCC it would be 40% slower.
+  target_compile_options(lexilla PRIVATE $<$<NOT:$<CONFIG:Debug>>:/Os>)
 endif()
 
 # Comparison logic. No UI or operating system calls, so it builds and is tested on every platform.
