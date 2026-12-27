@@ -46,11 +46,6 @@ namespace {
             static_cast<float>(std::max(0, r.right - r.left)), static_cast<float>(std::max(0, r.bottom - r.top)));
     }
 
-    GdkRGBA toRgba(const Color color) {
-        return {static_cast<float>(color.red) / 255.0F, static_cast<float>(color.green) / 255.0F,
-            static_cast<float>(color.blue) / 255.0F, 1.0F};
-    }
-
     // Draws with GTK's renderer, which uses the GPU when there is one.
     class SnapshotCanvas final : public Canvas {
     public:
@@ -214,6 +209,11 @@ void DiffView::setComparison(Comparison comparison) {
 
 void DiffView::setLanguages(const std::array<const Language*, 2>& languages) {
     viewer_.setLanguages(languages);
+    refresh();
+}
+
+void DiffView::setTheme(const Theme& theme) {
+    viewer_.setTheme(theme);
     refresh();
 }
 

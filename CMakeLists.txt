@@ -46,7 +46,8 @@ add_library(diffapp STATIC
   src/app/canvas.hpp
   src/app/diff_viewer.cpp src/app/diff_viewer.hpp
   src/app/documents.cpp src/app/documents.hpp
-  src/app/editor_colors.cpp src/app/editor_colors.hpp)
+  src/app/editor_colors.cpp src/app/editor_colors.hpp
+  src/app/theme.cpp src/app/theme.hpp)
 target_link_libraries(diffapp PUBLIC diffcore)
 
 # The app. macOS has no UI yet, so only the shared code and its tests are built there.
@@ -54,16 +55,18 @@ if(WIN32)
   enable_language(RC)
   add_executable(DiffChecker WIN32
     main.cpp
+    src/platform/win32/dark_mode.cpp src/platform/win32/dark_mode.hpp
     src/platform/win32/diff_view.cpp src/platform/win32/diff_view.hpp
     src/platform/win32/file_reader.cpp src/platform/win32/file_reader.hpp
     src/platform/win32/main_window.cpp src/platform/win32/main_window.hpp
+    src/platform/win32/settings.cpp src/platform/win32/settings.hpp
     src/platform/win32/text_editor.cpp src/platform/win32/text_editor.hpp
     src/platform/win32/win32_util.hpp
     src/platform/win32/windows_api.hpp
     res/app.rc)
   target_compile_definitions(DiffChecker PRIVATE
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
-  target_link_libraries(DiffChecker PRIVATE diffapp user32 gdi32 comctl32 comdlg32 shell32)
+  target_link_libraries(DiffChecker PRIVATE diffapp user32 gdi32 comctl32 comdlg32 shell32 advapi32 uxtheme dwmapi)
   if(MSVC)
     # res/app.rc already embeds the manifest.
     target_link_options(DiffChecker PRIVATE /MANIFEST:NO)
@@ -78,6 +81,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   if(GTK4_FOUND)
     add_executable(DiffChecker
       main.cpp
+      src/platform/linux/appearance.cpp src/platform/linux/appearance.hpp
       src/platform/linux/application.cpp src/platform/linux/application.hpp
       src/platform/linux/choice_button.cpp src/platform/linux/choice_button.hpp
       src/platform/linux/diff_view.cpp src/platform/linux/diff_view.hpp
@@ -139,18 +143,19 @@ if(CLANG_TIDY)
   execute_process(COMMAND ${CLANG_TIDY} --version OUTPUT_VARIABLE clang_tidy_version)
   string(REGEX MATCH "version ([0-9]+)" clang_tidy_version "${clang_tidy_version}")
   if(CMAKE_MATCH_1 GREATER_EQUAL 22)
-    set(tidy_sources src/app/diff_viewer.cpp src/app/documents.cpp src/app/editor_colors.cpp src/core/comparison.cpp
-      src/core/diff_engine.cpp src/core/highlighter.cpp src/core/languages.cpp src/core/text_decoding.cpp
-      src/core/unicode.cpp tests/diffapp_tests.cpp tests/diffcore_tests.cpp)
+    set(tidy_sources src/app/diff_viewer.cpp src/app/documents.cpp src/app/editor_colors.cpp src/app/theme.cpp
+      src/core/comparison.cpp src/core/diff_engine.cpp src/core/highlighter.cpp src/core/languages.cpp
+      src/core/text_decoding.cpp src/core/unicode.cpp tests/diffapp_tests.cpp tests/diffcore_tests.cpp)
     set(tidy_flags -std=c++20 -Isrc -Itests -isystem third_party/lexilla/include -isystem third_party/lexilla/lexlib)
     if(WIN32)
-      list(APPEND tidy_sources main.cpp src/platform/win32/diff_view.cpp src/platform/win32/file_reader.cpp
-        src/platform/win32/main_window.cpp src/platform/win32/text_editor.cpp)
+      list(APPEND tidy_sources main.cpp src/platform/win32/dark_mode.cpp src/platform/win32/diff_view.cpp
+        src/platform/win32/file_reader.cpp src/platform/win32/main_window.cpp src/platform/win32/settings.cpp
+        src/platform/win32/text_editor.cpp)
       list(APPEND tidy_flags -DUNICODE -D_UNICODE -DNOMINMAX -DWIN32_LEAN_AND_MEAN -D_WIN32_WINNT=0x0A00)
     elseif(GTK4_FOUND)
-      list(APPEND tidy_sources main.cpp src/platform/linux/application.cpp src/platform/linux/choice_button.cpp
-        src/platform/linux/diff_view.cpp src/platform/linux/main_window.cpp src/platform/linux/text_editor.cpp
-        src/platform/unix/file_reader.cpp)
+      list(APPEND tidy_sources main.cpp src/platform/linux/appearance.cpp src/platform/linux/application.cpp
+        src/platform/linux/choice_button.cpp src/platform/linux/diff_view.cpp src/platform/linux/main_window.cpp
+        src/platform/linux/text_editor.cpp src/platform/unix/file_reader.cpp)
       list(APPEND tidy_flags ${GTK4_CFLAGS})
     endif()
     # One target per file, so that --parallel checks them at the same time.

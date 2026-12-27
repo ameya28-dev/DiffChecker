@@ -8,6 +8,7 @@
 
 #include "app/documents.hpp"
 #include "app/editor_colors.hpp"
+#include "platform/linux/appearance.hpp"
 #include "platform/linux/choice_button.hpp"
 #include "platform/linux/diff_view.hpp"
 #include "platform/linux/text_editor.hpp"
@@ -52,6 +53,9 @@ private:
     bool loadFile(Side side, GFile* file);
     void chooseFile(Side side);
     void onLanguageChosen(int choice);
+    void focusContent();
+    void chooseFont();
+    void updateAppearance();
     void applyLanguages(); // to the diff
     void swapSides();
     void copyDiff();
@@ -64,7 +68,8 @@ private:
     GtkWidget* stack_  = nullptr;
     GtkWidget* status_ = nullptr;
     std::array<Pane, 2> panes_;
-    ChoiceButton language_;
+    Appearance appearance_;
+    ChoiceButton language_, theme_;
     Documents documents_;
     EditorColors editorColors_;
     guint recolorTimer_ = 0;

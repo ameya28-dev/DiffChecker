@@ -106,6 +106,11 @@ void DiffView::setLanguages(const std::array<const Language*, 2>& languages) {
     refresh();
 }
 
+void DiffView::setTheme(const Theme& theme) {
+    viewer_.setTheme(theme);
+    refresh();
+}
+
 void DiffView::setInline(const bool on) {
     if (on == viewer_.isInline()) {
         return;

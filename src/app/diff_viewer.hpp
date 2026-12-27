@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "app/canvas.hpp"
+#include "app/theme.hpp"
 #include "core/comparison.hpp"
 #include "core/highlighter.hpp"
 #include "core/languages.hpp"
@@ -26,8 +27,6 @@ enum class Scroll {
     LineEnd
 };
 
-Color textColor(TextStyle style); // readable on every background that a DiffViewer draws
-
 // Shows a Comparison, side by side or inline: scrolling, moving between differences, and drawing. It knows nothing
 // about windows. After any change, the platform redraws and updates its scroll bars.
 class DiffViewer {
@@ -43,6 +42,10 @@ public:
 
     bool isInline() const {
         return inline_;
+    }
+
+    void setTheme(const Theme& theme) { // starts out light
+        theme_ = &theme;
     }
 
     void setInline(bool on);
@@ -101,6 +104,7 @@ private:
         Canvas& canvas, const Rect& area, Side side, int line, const std::vector<Range>& marks, Color markColor);
     void drawText(Canvas& canvas, const Rect& area) const;
 
+    const Theme* theme_ = &lightTheme();
     Comparison comparison_;
     std::array<Highlighter, 2> highlighters_;
     bool inline_ = false;

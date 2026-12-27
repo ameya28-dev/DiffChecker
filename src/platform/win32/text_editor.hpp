@@ -5,6 +5,7 @@
 #include <string>
 
 #include "app/editor_colors.hpp"
+#include "app/theme.hpp"
 #include "platform/win32/windows_api.hpp"
 
 struct ComRelease {
@@ -23,7 +24,9 @@ public:
         return hwnd_;
     }
 
-    void setFont(HFONT font, int dpi) const;
+    // These two need setColors again afterwards.
+    void setFont(HFONT font, int dpi);
+    void setTheme(const Theme& theme);
     void setText(const std::u16string& newText); // does not send EN_CHANGE
     std::u16string text() const; // with CRLF line breaks
     std::u16string textForColors() const; // positions in it are the control's own
@@ -43,10 +46,13 @@ private:
     void showMenu(POINT position) const;
     void colorVisibleLines();
     void colorLines(Range lines);
+    void applyFormat() const;
     void enableEvents(bool enabled) const;
 
     HWND hwnd_ = nullptr;
     std::unique_ptr<ITextDocument, ComRelease> document_;
+    const Theme* theme_   = &lightTheme();
+    long weight_          = FW_NORMAL;
     EditorColors* colors_ = nullptr;
     Side side_            = Left;
     Range colored_; // lines that already have their colours

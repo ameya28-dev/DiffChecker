@@ -4,7 +4,6 @@
 #include <cstring>
 #include <string_view>
 
-#include "app/diff_viewer.hpp"
 #include "core/text_decoding.hpp"
 #include "core/unicode.hpp"
 #include "platform/win32/win32_util.hpp"
@@ -24,7 +23,7 @@ namespace {
         return GetKeyState(key) < 0;
     }
 
-    void setColor(ITextDocument& document, const long begin, const long end, const TextStyle style) {
+    void setColor(ITextDocument& document, const long begin, const long end, const Color color) {
         ITextRange* range = nullptr;
         if (FAILED(document.Range(begin, end, &range))) {
             return;
@@ -35,7 +34,6 @@ namespace {
             return;
         }
         const Font ownedFont(font);
-        const Color color = textColor(style);
         font->SetForeColor(static_cast<long>(RGB(color.red, color.green, color.blue)));
     }
 
@@ -87,7 +85,7 @@ HWND TextEditor::create(const HWND parent, const int id, const HINSTANCE instanc
     if (!library) {
         return nullptr;
     }
-    constexpr DWORD kStyle = WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_TABSTOP | WS_BORDER | WS_VSCROLL | WS_HSCROLL
+    constexpr DWORD kStyle = WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_TABSTOP | WS_VSCROLL | WS_HSCROLL
                            | ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | ES_AUTOHSCROLL | ES_NOHIDESEL
                            | ES_NOOLEDRAGDROP; // so that dropped files reach the main window
     hwnd_ = CreateWindowExW(0, MSFTEDIT_CLASS, L"", kStyle, 0, 0, 0, 0, parent,
@@ -113,10 +111,16 @@ HWND TextEditor::create(const HWND parent, const int id, const HINSTANCE instanc
     return hwnd_;
 }
 
-void TextEditor::setFont(const HFONT font, const int dpi) const {
+void TextEditor::setFont(const HFONT font, const int dpi) {
+    LOGFONTW details{};
+    GetObjectW(font, sizeof details, &details);
+    weight_ = details.lfWeight;
     enableEvents(false);
     SendMessageW(hwnd_, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
     enableEvents(true);
+    const int margin = MulDiv(6, dpi, 96);
+    SendMessageW(hwnd_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(margin, margin));
+    applyFormat();
     if (document_) {
         const HDC dc      = GetDC(hwnd_);
         const HGDIOBJ old = SelectObject(dc, font);
@@ -127,6 +131,32 @@ void TextEditor::setFont(const HFONT font, const int dpi) const {
         const auto tab = static_cast<float>(metrics.tmAveCharWidth * kTabWidth); // in pixels
         document_->SetDefaultTabStop(tab * 72.0F / static_cast<float>(dpi));
     }
+}
+
+void TextEditor::setTheme(const Theme& theme) {
+    theme_ = &theme;
+    applyFormat();
+}
+
+// Sets what WM_SETFONT resets or leaves out: the colour of plain text, and weights other than normal and bold.
+void TextEditor::applyFormat() const {
+    const Color back = theme_->background, plain = theme_->text;
+    CHARFORMAT2W format{};
+    format.cbSize      = sizeof format;
+    format.dwMask      = CFM_COLOR | CFM_WEIGHT;
+    format.crTextColor = RGB(plain.red, plain.green, plain.blue);
+    format.wWeight     = static_cast<WORD>(weight_);
+    enableEvents(false);
+    if (document_) {
+        document_->Undo(tomSuspend, nullptr);
+    }
+    SendMessageW(hwnd_, EM_SETBKGNDCOLOR, 0, static_cast<LPARAM>(RGB(back.red, back.green, back.blue)));
+    SendMessageW(hwnd_, EM_SETCHARFORMAT, SCF_DEFAULT, reinterpret_cast<LPARAM>(&format));
+    SendMessageW(hwnd_, EM_SETCHARFORMAT, SCF_ALL, reinterpret_cast<LPARAM>(&format));
+    if (document_) {
+        document_->Undo(tomResume, nullptr);
+    }
+    enableEvents(true);
 }
 
 void TextEditor::setText(const std::u16string& newText) {
@@ -373,11 +403,11 @@ void TextEditor::colorLines(const Range lines) {
     document_->Undo(tomSuspend, nullptr);
     const int last = lines.end - 1;
     setColor(*document_, content.start(lines.begin), content.start(last) + static_cast<long>(content.line(last).size()),
-        TextStyle::Plain);
+        theme_->text);
     for (int line = lines.begin; line < lines.end; ++line) {
         const long start = content.start(line);
         for (const StyledRun& run : colors_->runs(side_, line)) {
-            setColor(*document_, start + run.begin, start + run.end, run.style);
+            setColor(*document_, start + run.begin, start + run.end, theme_->styled(run.style));
         }
     }
     document_->Undo(tomResume, nullptr);

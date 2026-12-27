@@ -11,6 +11,9 @@
 #include <ole2.h>
 #include <richedit.h>
 #include <tom.h>
+#include <uxtheme.h>
+#include <vssym32.h>
+#include <dwmapi.h>
 // clang-format on
 
 #endif // DIFFCHECKER_PLATFORM_WIN32_WINDOWS_API_HPP

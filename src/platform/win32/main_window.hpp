@@ -2,11 +2,13 @@
 #define DIFFCHECKER_PLATFORM_WIN32_MAIN_WINDOW_HPP
 
 #include <array>
+#include <optional>
 #include <string>
 
 #include "app/documents.hpp"
 #include "app/editor_colors.hpp"
 #include "platform/win32/diff_view.hpp"
+#include "platform/win32/settings.hpp"
 #include "platform/win32/text_editor.hpp"
 #include "platform/win32/win32_util.hpp"
 #include "platform/win32/windows_api.hpp"
@@ -40,6 +42,10 @@ private:
     void onDrop(HDROP drop);
     void onEdited(Side side);
     void updateFonts();
+    bool wantsDark() const;
+    void updateTheme();
+    void chooseFont();
+    std::optional<LRESULT> handleDark(UINT message, WPARAM w, LPARAM l) const; // what is drawn differently when dark
     void layout();
 
     void showDiff();
@@ -63,8 +69,13 @@ private:
     EditorColors editorColors_;
     DiffView view_;
     HWND status_   = nullptr;
+    HWND font_     = nullptr;
+    HWND theme_    = nullptr;
     HWND language_ = nullptr;
     UniqueFont uiFont_, monoFont_;
+    UniqueBrush darkBrush_;
+    Settings settings_;
+    bool dark_ = false;
     Options options_;
     int dpi_          = 96;
     bool showingDiff_ = false;

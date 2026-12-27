@@ -6,6 +6,8 @@
 #include <string>
 
 #include "app/editor_colors.hpp"
+#include "app/theme.hpp"
+#include "platform/linux/appearance.hpp"
 
 // A scrolling pane for editing plain text, with colours.
 class TextEditor {
@@ -21,6 +23,8 @@ public:
     }
 
     void focus() const;
+    void setTheme(const Theme& theme) const;
+    void setFont(const PangoFontDescription* font); // null for the default; CSS sets the font itself
     void setText(const std::u16string& newText); // does not call onEdited
     std::u16string text() const;
     bool isEmpty() const;
@@ -34,13 +38,15 @@ public:
 
 private:
     GtkTextBuffer* buffer() const;
+    void updateTabs() const;
     void useBuffer(GtkTextBuffer* newBuffer);
     void onBufferChanged();
     void colorVisibleLines();
     void colorLines(Range lines);
 
-    GtkWidget* scroller_  = nullptr;
-    GtkWidget* view_      = nullptr;
+    GtkWidget* scroller_ = nullptr;
+    GtkWidget* view_     = nullptr;
+    UniqueFont font_;
     EditorColors* colors_ = nullptr;
     Side side_            = Left;
     Range colored_; // lines that already have their colours

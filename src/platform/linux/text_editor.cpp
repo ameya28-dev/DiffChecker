@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <string_view>
 
-#include "app/diff_viewer.hpp"
 #include "core/text_decoding.hpp"
 #include "core/unicode.hpp"
 #include "platform/linux/gtk_util.hpp"
@@ -21,10 +20,7 @@ namespace {
     GtkTextBuffer* createBuffer() {
         GtkTextBuffer* const buffer = gtk_text_buffer_new(nullptr);
         for (const TextStyle style : kColored) {
-            const Color color  = textColor(style);
-            const GdkRGBA rgba = {static_cast<float>(color.red) / 255.0F, static_cast<float>(color.green) / 255.0F,
-                static_cast<float>(color.blue) / 255.0F, 1.0F};
-            gtk_text_buffer_create_tag(buffer, tagName(style).c_str(), "foreground-rgba", &rgba, nullptr);
+            gtk_text_buffer_create_tag(buffer, tagName(style).c_str(), nullptr); // setTheme gives it a colour
         }
         return buffer;
     }
@@ -45,16 +41,7 @@ TextEditor::TextEditor() : scroller_(gtk_scrolled_window_new()), view_(gtk_text_
 
     connect(
         view_, "realize", // when its font is known
-        +[](GtkWidget* const view, gpointer) {
-            const UniqueObject<PangoLayout> spaces(
-                gtk_widget_create_pango_layout(view, std::string(kTabWidth, ' ').c_str()));
-            int width = 0;
-            pango_layout_get_pixel_size(spaces.get(), &width, nullptr);
-            PangoTabArray* const tabs = pango_tab_array_new_with_positions(1, TRUE, PANGO_TAB_LEFT, width);
-            gtk_text_view_set_tabs(GTK_TEXT_VIEW(view), tabs);
-            pango_tab_array_free(tabs);
-        },
-        nullptr);
+        +[](GtkWidget*, const gpointer editor) { static_cast<TextEditor*>(editor)->updateTabs(); }, this);
     GtkAdjustment* const vertical = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroller_));
     for (const char* const signal : {"value-changed", "changed"}) { // it scrolled, or its size changed
         connect(
@@ -66,6 +53,34 @@ TextEditor::TextEditor() : scroller_(gtk_scrolled_window_new()), view_(gtk_text_
 
 GtkTextBuffer* TextEditor::buffer() const {
     return gtk_text_view_get_buffer(GTK_TEXT_VIEW(view_));
+}
+
+// Makes tabs as wide as in the diff.
+void TextEditor::updateTabs() const {
+    const UniqueObject<PangoLayout> spaces(gtk_widget_create_pango_layout(view_, std::string(kTabWidth, ' ').c_str()));
+    if (font_) {
+        pango_layout_set_font_description(spaces.get(), font_.get());
+    }
+    int width = 0;
+    pango_layout_get_pixel_size(spaces.get(), &width, nullptr);
+    PangoTabArray* const tabs = pango_tab_array_new_with_positions(1, TRUE, PANGO_TAB_LEFT, width);
+    gtk_text_view_set_tabs(GTK_TEXT_VIEW(view_), tabs);
+    pango_tab_array_free(tabs);
+}
+
+void TextEditor::setFont(const PangoFontDescription* const font) {
+    font_.reset(font ? pango_font_description_copy(font) : nullptr);
+    if (font_ || gtk_widget_get_realized(view_)) {
+        updateTabs();
+    }
+}
+
+void TextEditor::setTheme(const Theme& theme) const {
+    GtkTextTagTable* const tags = gtk_text_buffer_get_tag_table(buffer());
+    for (const TextStyle style : kColored) {
+        const GdkRGBA rgba = toRgba(theme.styled(style));
+        g_object_set(gtk_text_tag_table_lookup(tags, tagName(style).c_str()), "foreground-rgba", &rgba, nullptr);
+    }
 }
 
 void TextEditor::useBuffer(GtkTextBuffer* const newBuffer) {

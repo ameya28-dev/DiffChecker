@@ -1,11 +1,14 @@
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdint>
 #include <string>
 #include <vector>
 
 #include "app/diff_viewer.hpp"
 #include "app/documents.hpp"
 #include "app/editor_colors.hpp"
+#include "app/theme.hpp"
 #include "check.hpp"
 #include "core/unicode.hpp"
 
@@ -253,6 +256,41 @@ namespace {
         CHECK((d.languages(code.text(Left), code.text(Right)) == Pair{&plainText(), python}));
     }
 
+    double luminance(const Color c) {
+        const auto linear = [](const std::uint8_t channel) {
+            const double v = channel / 255.0;
+            return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * linear(c.red) + 0.7152 * linear(c.green) + 0.0722 * linear(c.blue);
+    }
+
+    bool readable(const Color text, const Color background) { // as WCAG level AA defines it
+        const double a = luminance(text), b = luminance(background);
+        return (std::max(a, b) + 0.05) / (std::min(a, b) + 0.05) >= 4.5;
+    }
+
+    void themesAreReadable() {
+        for (const Theme* const t : {&lightTheme(), &darkTheme()}) {
+            for (const Color back : {t->background, t->removed, t->removedWord, t->added, t->addedWord}) {
+                for (int style = 0; style <= static_cast<int>(TextStyle::Directive); ++style) {
+                    CHECK(readable(t->styled(static_cast<TextStyle>(style)), back));
+                }
+            }
+            CHECK(readable(t->number, t->gutter) && readable(t->number, t->removed) && readable(t->number, t->added));
+            CHECK(readable(t->removedSign, t->removed) && readable(t->addedSign, t->added));
+        }
+        CHECK(themeChoice(2) == ThemeChoice::Dark && themeChoice(-7) == ThemeChoice::System);
+    }
+
+    void themeChangesTheDrawing() {
+        DiffViewer viewer;
+        viewer.setSize(100, 100);
+        viewer.setTheme(darkTheme());
+        RecordingCanvas canvas;
+        viewer.paint(canvas);
+        CHECK(canvas.filled({0, 0, 100, 100}, darkTheme().background));
+    }
+
     void editedTextIsColored() {
         Documents d;
         EditorColors colors;
@@ -299,6 +337,8 @@ int main() {
     scrolledCodeIsColored();
     onlyVisibleTextIsDrawn();
     languagesAreFound();
+    themesAreReadable();
+    themeChangesTheDrawing();
     editedTextIsColored();
     labelsFollowTheFiles();
     statusDescribesTheComparison();

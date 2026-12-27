@@ -4,6 +4,8 @@
 #include <gtk/gtk.h>
 #include <memory>
 
+#include "app/canvas.hpp"
+
 struct ObjectUnref {
     void operator()(const gpointer object) const {
         g_object_unref(object);
@@ -29,6 +31,11 @@ struct ErrorFree {
 };
 
 using UniqueError = std::unique_ptr<GError, ErrorFree>;
+
+inline GdkRGBA toRgba(const Color color) {
+    return {static_cast<float>(color.red) / 255.0F, static_cast<float>(color.green) / 255.0F,
+        static_cast<float>(color.blue) / 255.0F, 1.0F};
+}
 
 // Connects a function to a signal. Its parameters must be the ones the signal documents, then `gpointer data`.
 template <class Function>

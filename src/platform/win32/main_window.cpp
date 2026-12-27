@@ -5,9 +5,11 @@
 #include <cwchar>
 #include <iterator>
 #include <optional>
+#include <string_view>
 #include <utility>
 
 #include "core/text_decoding.hpp"
+#include "platform/win32/dark_mode.hpp"
 #include "platform/win32/file_reader.hpp"
 
 namespace {
@@ -35,7 +37,9 @@ namespace {
         IdSelectAll,
         IdLabel,
         IdStatus,
-        IdLanguage
+        IdLanguage,
+        IdFont,
+        IdTheme
     };
 
     struct ToolbarItem {
@@ -144,6 +148,11 @@ int MainWindow::run() const {
 }
 
 LRESULT MainWindow::handle(const UINT message, WPARAM w, const LPARAM l) {
+    if (dark_) {
+        if (const auto result = handleDark(message, w, l)) {
+            return *result;
+        }
+    }
     switch (message) {
     case WM_CREATE:
         return onCreate() ? 0 : -1;
@@ -176,6 +185,12 @@ LRESULT MainWindow::handle(const UINT message, WPARAM w, const LPARAM l) {
     case WM_TIMER:
         recolorEditors();
         return 0;
+    case WM_SETTINGCHANGE:
+    case WM_SYSCOLORCHANGE:
+        if (wantsDark() != dark_) {
+            updateTheme();
+        }
+        break;
     case WM_DROPFILES:
         onDrop(reinterpret_cast<HDROP>(w));
         return 0;
@@ -197,7 +212,9 @@ HWND MainWindow::control(const wchar_t* const className, const wchar_t* const te
 }
 
 bool MainWindow::onCreate() {
-    dpi_ = static_cast<int>(GetDpiForWindow(hwnd_));
+    dpi_      = static_cast<int>(GetDpiForWindow(hwnd_));
+    settings_ = loadSettings();
+    darkBrush_.reset(CreateSolidBrush(kDarkWindow));
     for (const ToolbarItem& item : kToolbar) {
         control(L"BUTTON", item.text, WS_TABSTOP | item.style, item.id);
     }
@@ -218,13 +235,20 @@ bool MainWindow::onCreate() {
     view_.create(hwnd_, IdView, instance_);
     view_.onBlockChanged = [this] { updateStatus(); };
     status_              = control(L"STATIC", L"", SS_NOPREFIX | SS_ENDELLIPSIS, IdStatus);
-    language_            = control(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP | WS_GROUP, IdLanguage);
+    font_                = control(L"BUTTON", L"&Font...", WS_TABSTOP | WS_GROUP, IdFont);
+    theme_               = control(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP | WS_GROUP, IdTheme);
+    for (const std::u16string_view choice : kThemeChoices) {
+        SendMessageW(theme_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(choice.data()));
+    }
+    SendMessageW(theme_, CB_SETCURSEL, static_cast<WPARAM>(settings_.theme), 0);
+    language_ = control(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP | WS_GROUP, IdLanguage);
     for (const std::u16string& choice : Documents::languageChoices()) {
         SendMessageW(language_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(choice.c_str()));
     }
     SendMessageW(language_, CB_SETCURSEL, 0, 0);
 
     updateFonts();
+    updateTheme();
     DragAcceptFiles(hwnd_, TRUE);
     showEditors();
     return true;
@@ -235,24 +259,99 @@ void MainWindow::updateFonts() {
     metrics.cbSize = sizeof metrics;
     SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof metrics, &metrics, 0, static_cast<UINT>(dpi_));
     UniqueFont ui(CreateFontIndirectW(&metrics.lfMessageFont));
-    UniqueFont mono(CreateFontW(-MulDiv(10, dpi_, 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas"));
+    UniqueFont mono(CreateFontW(-MulDiv(settings_.fontSize, dpi_, 720), 0, 0, 0, settings_.fontWeight,
+        settings_.fontItalic ? TRUE : FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, settings_.fontFamily.c_str()));
     const auto apply = [](const HWND hwnd, const UniqueFont& font) {
         SendMessageW(hwnd, WM_SETFONT, reinterpret_cast<WPARAM>(font.get()), TRUE);
     };
     for (const ToolbarItem& item : kToolbar) {
         apply(GetDlgItem(hwnd_, item.id), ui);
     }
-    for (const Pane& pane : panes_) {
+    for (Pane& pane : panes_) {
         apply(pane.open, ui);
         apply(pane.label, ui);
         pane.editor.setFont(mono.get(), dpi_);
     }
     apply(status_, ui);
+    apply(font_, ui);
+    apply(theme_, ui);
     apply(language_, ui);
     view_.setFont(mono.get(), dpi_);
     uiFont_   = std::move(ui); // the old fonts are only freed once nothing uses them
     monoFont_ = std::move(mono);
+    recolorEditors();
+}
+
+bool MainWindow::wantsDark() const {
+    const bool chosen =
+        settings_.theme == ThemeChoice::Dark || (settings_.theme == ThemeChoice::System && systemIsDark());
+    return chosen && !highContrastIsOn();
+}
+
+void MainWindow::updateTheme() {
+    dark_              = wantsDark();
+    const Theme& theme = dark_ ? darkTheme() : lightTheme();
+    setDarkTitleBar(hwnd_, dark_);
+    setDarkMenus(dark_);
+    for (HWND child = GetWindow(hwnd_, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+        setDarkControl(child, dark_);
+    }
+    for (Pane& pane : panes_) {
+        pane.editor.setTheme(theme);
+    }
+    view_.setTheme(theme);
+    recolorEditors();
+    RedrawWindow(hwnd_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+}
+
+std::optional<LRESULT> MainWindow::handleDark(const UINT message, const WPARAM w, const LPARAM l) const {
+    switch (message) {
+    case WM_ERASEBKGND:
+        {
+            RECT client;
+            GetClientRect(hwnd_, &client);
+            FillRect(reinterpret_cast<HDC>(w), &client, darkBrush_.get());
+            return 1;
+        }
+    case WM_CTLCOLORSTATIC:
+    case WM_CTLCOLORBTN:
+    case WM_CTLCOLORLISTBOX:
+        SetTextColor(reinterpret_cast<HDC>(w), kDarkText);
+        SetBkColor(reinterpret_cast<HDC>(w), kDarkWindow);
+        return reinterpret_cast<LRESULT>(darkBrush_.get());
+    case WM_NOTIFY:
+        {
+            const auto* const header = reinterpret_cast<const NMHDR*>(l);
+            if (header->code == NM_CUSTOMDRAW && (header->idFrom == IdIgnoreSpace || header->idFrom == IdIgnoreCase)) {
+                return drawDarkCheckBox(*reinterpret_cast<const NMCUSTOMDRAW*>(l));
+            }
+            return std::nullopt;
+        }
+    default:
+        return std::nullopt;
+    }
+}
+
+void MainWindow::chooseFont() {
+    LOGFONTW details{};
+    GetObjectW(monoFont_.get(), sizeof details, &details);
+    details.lfHeight = -MulDiv(settings_.fontSize, static_cast<int>(GetDpiForSystem()), 720); // what the dialog expects
+    CHOOSEFONTW dialog{};
+    dialog.lStructSize = sizeof dialog;
+    dialog.hwndOwner   = hwnd_;
+    dialog.lpLogFont   = &details;
+    // Columns only line up in fixed-width fonts.
+    dialog.Flags = CF_FIXEDPITCHONLY | CF_NOVERTFONTS | CF_NOSCRIPTSEL | CF_FORCEFONTEXIST | CF_INITTOLOGFONTSTRUCT;
+    if (!ChooseFontW(&dialog)) {
+        return;
+    }
+    settings_.fontFamily = details.lfFaceName;
+    settings_.fontSize   = dialog.iPointSize;
+    settings_.fontWeight = details.lfWeight;
+    settings_.fontItalic = details.lfItalic != 0;
+    saveSettings(settings_);
+    updateFonts();
 }
 
 void MainWindow::layout() {
@@ -282,9 +381,12 @@ void MainWindow::layout() {
     }
     MoveWindow(view_.hwnd(), 0, content, width, contentHeight, TRUE);
     const int languageLeft = width - margin - scale(150), bottomRow = client.bottom - statusHeight;
+    const int themeLeft = languageLeft - scale(8 + 118), fontLeft = themeLeft - scale(8 + 64);
     MoveWindow(
-        status_, margin, bottomRow + scale(8), std::max(0, languageLeft - 2 * margin), statusHeight - scale(8), TRUE);
+        status_, margin, bottomRow + scale(8), std::max(0, fontLeft - 2 * margin), statusHeight - scale(8), TRUE);
+    MoveWindow(font_, fontLeft, bottomRow + scale(3), scale(64), scale(25), TRUE);
     // For a drop-down list, the height includes the list.
+    MoveWindow(theme_, themeLeft, bottomRow + scale(4), scale(118), scale(400), TRUE);
     MoveWindow(language_, languageLeft, bottomRow + scale(4), scale(150), scale(400), TRUE);
     InvalidateRect(hwnd_, nullptr, TRUE);
 }
@@ -299,8 +401,9 @@ void MainWindow::onCommand(const int id, const int notification) {
         }
         break;
     case IDCANCEL: // Esc
-        if (SendMessageW(language_, CB_GETDROPPEDSTATE, 0, 0)) {
-            SendMessageW(language_, WM_KEYDOWN, VK_ESCAPE, 0); // closes the list without choosing
+        if (const HWND list = GetFocus();
+            (list == language_ || list == theme_) && SendMessageW(list, CB_GETDROPPEDSTATE, 0, 0)) {
+            SendMessageW(list, WM_KEYDOWN, VK_ESCAPE, 0); // closes the list without choosing
         } else if (showingDiff_) {
             showEditors();
         }
@@ -336,6 +439,18 @@ void MainWindow::onCommand(const int id, const int notification) {
         break;
     case IdOpenRight:
         chooseFile(Right);
+        break;
+    case IdFont:
+        chooseFont();
+        break;
+    case IdTheme:
+        if (notification == CBN_SELCHANGE) {
+            settings_.theme = themeChoice(static_cast<int>(SendMessageW(theme_, CB_GETCURSEL, 0, 0)));
+            saveSettings(settings_);
+            updateTheme();
+        } else if (notification == CBN_CLOSEUP && showingDiff_) {
+            SetFocus(view_.hwnd());
+        }
         break;
     case IdLanguage:
         if (notification == CBN_SELCHANGE) {

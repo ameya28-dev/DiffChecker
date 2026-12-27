@@ -32,13 +32,16 @@ old for the installed Visual Studio, use the bundled one under
 - `src/app/canvas`: the three drawing operations a platform provides for it.
 - `src/app/documents`: which file is on each side, its language, and the wording of labels and status text.
 - `src/app/editor_colors`: what to colour in the two texts while they are being edited.
+- `src/app/theme`: the light and dark colours. A test checks that text is readable on every background.
 - `src/platform/win32/diff_view`: the control around a `DiffViewer`: input, scroll bars, and a GDI `Canvas`.
 - `src/platform/win32/main_window`: toolbar, edit panes, files, clipboard.
 - `src/platform/win32/text_editor`: an edit pane: a rich edit control kept to plain text, with its keys and menu.
   Insert text only with its `insertText`; the control's own messages can read text as RTF.
+- `src/platform/win32/dark_mode`: making Windows draw its controls dark. `settings`: the saved font and theme.
 - `src/platform/win32/file_reader`: reading files, and text in the system code page.
 - `src/platform/linux/diff_view`: the same control in GTK 4. Its `Canvas` draws through GTK's snapshots.
 - `src/platform/linux/main_window`: the GTK window. `application` starts it; `gtk_util` owns GTK objects.
+- `src/platform/linux/appearance`: the font and theme: saving them, and applying them through CSS and GTK's settings.
 - `src/platform/linux/text_editor`: an edit pane. `choice_button`: the language list, which must not grab the
   input, because WSLg closes lists that do.
 - `src/platform/unix/file_reader`: reading files on Linux, and later on macOS.
@@ -67,7 +70,7 @@ old for the installed Visual Studio, use the bundled one under
 - Core text uses CRLF on Windows, as its edit controls need, and LF on Linux. GTK takes UTF-8, so convert only what is
   drawn.
 - cppcheck and clang-tidy check only the UI of the platform they run on, so run them on both after changing shared code.
-- Never write to the user's files, and never use the network.
+- Never write to the user's files, and never use the network. The app saves only its own font and theme.
 - Drawing must stay proportional to what is on screen, so files with 200,000 lines stay smooth.
 - The manifest is embedded through `res/app.rc`, so the linker's own manifest is turned off.
 

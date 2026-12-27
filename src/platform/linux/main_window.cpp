@@ -84,6 +84,14 @@ MainWindow::MainWindow(GtkApplication* const application) : window_(gtk_applicat
     GtkWidget* const language = language_.create(GTK_WINDOW(window_), languages);
     gtk_widget_set_tooltip_text(language, "Language, for colouring the text");
     language_.onChosen = [this](const int choice) { onLanguageChosen(choice); };
+    std::vector<std::string> themes;
+    std::ranges::transform(kThemeChoices, std::back_inserter(themes), toUtf8);
+    gtk_box_append(GTK_BOX(bottomRow), theme_.create(GTK_WINDOW(window_), themes));
+    theme_.select(static_cast<int>(appearance_.choice()));
+    theme_.onChosen = [this](const int choice) {
+        appearance_.setChoice(themeChoice(choice));
+        focusContent();
+    };
     gtk_box_append(GTK_BOX(bottomRow), language);
     gtk_box_append(GTK_BOX(bottomRow), newCheckBox("Ignore w_hitespace", "win.ignore-whitespace"));
     gtk_box_append(GTK_BOX(bottomRow), newCheckBox("Ignore c_ase", "win.ignore-case"));
@@ -105,6 +113,8 @@ MainWindow::MainWindow(GtkApplication* const application) : window_(gtk_applicat
         this);
     gtk_widget_add_controller(window_, GTK_EVENT_CONTROLLER(drop));
 
+    appearance_.onChanged = [this] { updateAppearance(); };
+    updateAppearance();
     updateLabel(Left);
     updateLabel(Right);
     showEditors();
@@ -126,6 +136,7 @@ void MainWindow::addActions(GtkApplication* const application) {
     addAction("copy-diff", [](MainWindow& w) { w.copyDiff(); });
     addAction("open-left", [](MainWindow& w) { w.chooseFile(Left); });
     addAction("open-right", [](MainWindow& w) { w.chooseFile(Right); });
+    addAction("font", [](MainWindow& w) { w.chooseFont(); });
     addToggle("ignore-whitespace", &Options::ignoreWhitespace);
     addToggle("ignore-case", &Options::ignoreCase);
 
@@ -217,6 +228,9 @@ GtkWidget* MainWindow::createHeader() {
     gtk_header_bar_pack_end(bar, newButton("Copy _diff", "win.copy-diff"));
     gtk_header_bar_pack_end(bar, newButton("S_wap", "win.swap"));
     gtk_header_bar_pack_end(bar, newGroup(previous, next));
+    GtkWidget* const font = newButton("Aa", "win.font");
+    gtk_widget_set_tooltip_text(font, "Choose the font");
+    gtk_header_bar_pack_end(bar, font);
     return header;
 }
 
@@ -389,11 +403,53 @@ void MainWindow::onLanguageChosen(const int choice) {
     if (showingDiff_) {
         applyLanguages();
         updateStatus();
-        view_.focus();
     } else {
         recolorEditors();
+    }
+    focusContent();
+}
+
+void MainWindow::focusContent() {
+    if (showingDiff_) {
+        view_.focus();
+    } else {
         panes_[Left].editor.focus();
     }
+}
+
+void MainWindow::chooseFont() {
+    const UniqueObject<GtkFontDialog> dialog(gtk_font_dialog_new());
+    gtk_font_dialog_set_title(dialog.get(), "Choose a font");
+    // Columns only line up in fixed-width fonts.
+    const UniqueObject<GtkCustomFilter> filter(gtk_custom_filter_new(
+        [](const gpointer item, gpointer) -> gboolean {
+            PangoFontFamily* const family =
+                g_type_check_instance_is_a(static_cast<GTypeInstance*>(item), PANGO_TYPE_FONT_FACE)
+                    ? pango_font_face_get_family(PANGO_FONT_FACE(item))
+                    : PANGO_FONT_FAMILY(item);
+            return pango_font_family_is_monospace(family);
+        },
+        nullptr, nullptr));
+    gtk_font_dialog_set_filter(dialog.get(), GTK_FILTER(filter.get()));
+    const UniqueFont initial(appearance_.font() ? pango_font_description_copy(appearance_.font())
+                                                : pango_font_description_from_string("Monospace 11"));
+    gtk_font_dialog_choose_font(
+        dialog.get(), GTK_WINDOW(window_), initial.get(), nullptr,
+        [](GObject* const source, GAsyncResult* const result, const gpointer window) {
+            UniqueFont font(gtk_font_dialog_choose_font_finish(GTK_FONT_DIALOG(source), result, nullptr));
+            if (font) { // otherwise the user cancelled
+                static_cast<MainWindow*>(window)->appearance_.setFont(std::move(font));
+            }
+        },
+        this);
+}
+
+void MainWindow::updateAppearance() {
+    for (Pane& pane : panes_) {
+        pane.editor.setTheme(appearance_.theme());
+        pane.editor.setFont(appearance_.font());
+    }
+    view_.setTheme(appearance_.theme());
 }
 
 void MainWindow::applyLanguages() {

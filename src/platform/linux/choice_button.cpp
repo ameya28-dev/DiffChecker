@@ -76,9 +76,13 @@ GtkWidget* ChoiceButton::create(GtkWindow* const window, const std::vector<std::
         },
         this);
 
-    gtk_list_box_select_row(GTK_LIST_BOX(list_), gtk_list_box_get_row_at_index(GTK_LIST_BOX(list_), 0));
-    gtk_menu_button_set_label(GTK_MENU_BUTTON(button_), choices_.front().c_str());
+    select(0);
     return button_;
+}
+
+void ChoiceButton::select(const int index) {
+    gtk_list_box_select_row(GTK_LIST_BOX(list_), gtk_list_box_get_row_at_index(GTK_LIST_BOX(list_), index));
+    gtk_menu_button_set_label(GTK_MENU_BUTTON(button_), choices_[static_cast<size_t>(index)].c_str());
 }
 
 void ChoiceButton::choose(const int index) {

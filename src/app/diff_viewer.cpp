@@ -8,13 +8,6 @@
 
 namespace {
 
-    constexpr Color kBackground{255, 255, 255}, kText{31, 35, 40}, kNumber{89, 99, 110};
-    constexpr Color kGutter{246, 248, 250}, kEmpty{240, 242, 245}, kDivider{208, 215, 222};
-    constexpr Color kRemoved{255, 235, 233}, kRemovedWord{255, 184, 176}, kRemovedSign{180, 30, 30};
-    constexpr Color kAdded{230, 255, 236}, kAddedWord{151, 232, 170}, kAddedSign{20, 110, 45};
-    constexpr Color kCurrent{9, 105, 218}, kStripWindow{214, 220, 228};
-    constexpr Color kStripRemoved{224, 82, 82}, kStripAdded{46, 160, 67};
-
     constexpr int kColumnStep = 4;
 
     // value * numerator / denominator, rounded to nearest. For values that are not negative.
@@ -24,26 +17,6 @@ namespace {
     }
 
 } // namespace
-
-Color textColor(const TextStyle style) {
-    switch (style) {
-    case TextStyle::Comment:
-        return {75, 82, 90};
-    case TextStyle::Keyword:
-        return {0, 51, 179};
-    case TextStyle::Name:
-        return {0, 79, 92};
-    case TextStyle::String:
-        return {128, 40, 10};
-    case TextStyle::Number:
-        return {96, 38, 160};
-    case TextStyle::Directive:
-        return {130, 0, 110};
-    case TextStyle::Plain:
-        break;
-    }
-    return kText;
-}
 
 void DiffViewer::setComparison(Comparison newComparison) {
     comparison_   = std::move(newComparison);
@@ -197,7 +170,7 @@ int DiffViewer::stripWidth() const {
 
 void DiffViewer::paint(Canvas& canvas) {
     const int width = width_ - stripWidth();
-    canvas.fill({0, 0, width_, height_}, kBackground);
+    canvas.fill({0, 0, width_, height_}, theme_->background);
     Range current{-1, -1};
     if (current_ >= 0) {
         current = blockRange(comparison_.blocks()[static_cast<size_t>(current_)]);
@@ -210,11 +183,11 @@ void DiffViewer::paint(Canvas& canvas) {
             paintSideBySideRow(canvas, i, y, width);
         }
         if (i >= current.begin && i < current.end) {
-            canvas.fill({0, y, scale(3), y + rowHeight_}, kCurrent);
+            canvas.fill({0, y, scale(3), y + rowHeight_}, theme_->current);
         }
     }
     if (!inline_) {
-        canvas.fill({width / 2 - 1, 0, width / 2, height_}, kDivider);
+        canvas.fill({width / 2 - 1, 0, width / 2, height_}, theme_->divider);
     }
     paintStrip(canvas);
 }
@@ -228,17 +201,18 @@ void DiffViewer::paintSideBySideRow(Canvas& canvas, const int index, const int y
         const int x = added ? width / 2 : 0, right = added ? width : width / 2 - 1;
         const int line = added ? row.right : row.left;
         if (line < 0) {
-            canvas.fill({x, y, right, bottom}, kEmpty);
+            canvas.fill({x, y, right, bottom}, theme_->empty);
             continue;
         }
         if (row.changed) {
-            canvas.fill({x, y, right, bottom}, added ? kAdded : kRemoved);
+            canvas.fill({x, y, right, bottom}, added ? theme_->added : theme_->removed);
             drawSign(canvas, x + gutter - charWidth_ * 3 / 2, y, added);
         } else {
-            canvas.fill({x, y, x + gutter - charWidth_ / 2, bottom}, kGutter);
+            canvas.fill({x, y, x + gutter - charWidth_ / 2, bottom}, theme_->gutter);
         }
         drawNumber(canvas, x + charWidth_ / 2 + scale(1), y, line);
-        drawLine(canvas, {x + gutter, y, right, bottom}, side, line, marks[side], added ? kAddedWord : kRemovedWord);
+        drawLine(canvas, {x + gutter, y, right, bottom}, side, line, marks[side],
+            added ? theme_->addedWord : theme_->removedWord);
     }
 }
 
@@ -250,9 +224,9 @@ void DiffViewer::paintInlineRow(Canvas& canvas, const int index, const int y, co
     const int bottom = y + rowHeight_, numberWidth = (digits() + 1) * charWidth_;
     const int textLeft = gutterWidth() + numberWidth, numberLeft = charWidth_ / 2 + scale(1);
     if (row.kind == InlineKind::Equal) {
-        canvas.fill({0, y, textLeft - charWidth_ / 2, bottom}, kGutter);
+        canvas.fill({0, y, textLeft - charWidth_ / 2, bottom}, theme_->gutter);
     } else {
-        canvas.fill({0, y, width, bottom}, added ? kAdded : kRemoved);
+        canvas.fill({0, y, width, bottom}, added ? theme_->added : theme_->removed);
         drawSign(canvas, textLeft - charWidth_ * 3 / 2, y, added);
     }
     if (row.left >= 0) {
@@ -262,19 +236,19 @@ void DiffViewer::paintInlineRow(Canvas& canvas, const int index, const int y, co
         drawNumber(canvas, numberLeft + numberWidth, y, row.right);
     }
     drawLine(canvas, {textLeft, y, width, bottom}, side, added ? row.right : row.left, marks[side],
-        added ? kAddedWord : kRemovedWord);
+        added ? theme_->addedWord : theme_->removedWord);
 }
 
 // Overview of the whole comparison: every change, plus the part now on screen.
 void DiffViewer::paintStrip(Canvas& canvas) const {
     const int left = width_ - stripWidth(), right = width_, total = totalRows();
-    canvas.fill({left, 0, right, height_}, kEmpty);
+    canvas.fill({left, 0, right, height_}, theme_->empty);
     if (total == 0) {
         return;
     }
     const int height = static_cast<int>(std::min<std::int64_t>(height_, std::int64_t{total} * rowHeight_));
     const auto toY   = [&](const int row) { return scaled(row, height, total); };
-    canvas.fill({left, toY(top_), right, toY(std::min(total, top_ + visibleRows()))}, kStripWindow);
+    canvas.fill({left, toY(top_), right, toY(std::min(total, top_ + visibleRows()))}, theme_->stripWindow);
     const int pad = scale(2), middle = (left + right) / 2;
     for (const Block& block : comparison_.blocks()) {
         bool removed = false, added = false;
@@ -285,22 +259,23 @@ void DiffViewer::paintStrip(Canvas& canvas) const {
         const Range range = blockRange(block);
         const int y0 = toY(range.begin), y1 = std::max(y0 + pad, toY(range.end));
         if (removed) {
-            canvas.fill({left + pad, y0, added ? middle : right - pad, y1}, kStripRemoved);
+            canvas.fill({left + pad, y0, added ? middle : right - pad, y1}, theme_->stripRemoved);
         }
         if (added) {
-            canvas.fill({removed ? middle : left + pad, y0, right - pad, y1}, kStripAdded);
+            canvas.fill({removed ? middle : left + pad, y0, right - pad, y1}, theme_->stripAdded);
         }
     }
 }
 
 void DiffViewer::drawSign(Canvas& canvas, const int x, const int y, const bool added) const {
-    canvas.text(x, y, added ? u"+" : u"\x2212", added ? kAddedSign : kRemovedSign, {0, 0, width_, height_});
+    canvas.text(
+        x, y, added ? u"+" : u"\x2212", added ? theme_->addedSign : theme_->removedSign, {0, 0, width_, height_});
 }
 
 void DiffViewer::drawNumber(Canvas& canvas, const int x, const int y, const int line) const {
     const std::u16string s = decimal(line + 1);
     const int indent       = (digits() - static_cast<int>(s.size())) * charWidth_;
-    canvas.text(x + indent, y, s, kNumber, {0, 0, width_, height_});
+    canvas.text(x + indent, y, s, theme_->number, {0, 0, width_, height_});
 }
 
 // Draws the part of a line that is on screen, so very long lines stay fast.
@@ -350,7 +325,7 @@ void DiffViewer::drawLine(Canvas& canvas, const Rect& area, const Side side, con
 // Draws chars_, with one call for each run of characters in the same style. Spaces fit in any run.
 void DiffViewer::drawText(Canvas& canvas, const Rect& area) const {
     if (styles_.empty()) {
-        canvas.text(area.left, area.top, chars_, kText, area);
+        canvas.text(area.left, area.top, chars_, theme_->text, area);
         return;
     }
     const auto styleAt = [&](const size_t i) { return styles_[static_cast<size_t>(sources_[i])]; };
@@ -368,7 +343,7 @@ void DiffViewer::drawText(Canvas& canvas, const Rect& area) const {
         if (x >= area.right) {
             return;
         }
-        canvas.text(x, area.top, std::u16string_view(chars_).substr(begin, end - begin), textColor(style), area);
+        canvas.text(x, area.top, std::u16string_view(chars_).substr(begin, end - begin), theme_->styled(style), area);
         begin = end;
     }
 }

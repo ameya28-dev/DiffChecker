@@ -1,7 +1,7 @@
 # Diff Checker
 
 A small, offline text comparison tool, written in C++20. It uses each system's own controls: the plain Win32 API on
-Windows 10 and 11, and GTK 4 on Linux. It only reads files, never changes them, and never uses the network.
+Windows 10 and 11, and GTK 4 on Linux. It only reads your files, never changes them, and never uses the network.
 
 ## Build
 
@@ -46,6 +46,10 @@ There is no app yet. The Linux commands build the comparison code and its tests.
 Diff Checker colours code, also while you edit it, in over 30 languages, including C, C++, Python, JavaScript,
 TypeScript, Bash, Markdown, JSON, YAML and TOML. The language comes from the file's name, or from the text when that is
 clear. To choose it yourself, use the list in the bottom right corner.
+
+You can also choose the font, its size and weight ("Font..." on Windows, "Aa" on Linux), and a light or dark theme. By
+default the app follows the system's theme. It remembers these choices in the registry under `HKCU\Software\DiffChecker`
+on Windows, and in `~/.config/diffchecker/settings.ini` on Linux.
 
 | Key | Action |
 | --- | --- |

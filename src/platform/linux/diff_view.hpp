@@ -27,6 +27,7 @@ public:
 
     void setComparison(Comparison comparison);
     void setLanguages(const std::array<const Language*, 2>& languages);
+    void setTheme(const Theme& theme);
     void setInline(bool on);
     void goToBlock(int index);
     void focus();

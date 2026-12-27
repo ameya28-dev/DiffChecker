@@ -23,6 +23,7 @@ struct GdiDeleter {
 };
 
 using UniqueFont   = std::unique_ptr<std::remove_pointer_t<HFONT>, GdiDeleter>;
+using UniqueBrush  = std::unique_ptr<std::remove_pointer_t<HBRUSH>, GdiDeleter>;
 using UniqueBitmap = std::unique_ptr<std::remove_pointer_t<HBITMAP>, GdiDeleter>;
 
 // The core uses char16_t and Windows uses wchar_t. Both are UTF-16 here, so text can be passed without copying.

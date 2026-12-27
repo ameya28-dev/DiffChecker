@@ -18,6 +18,8 @@ public:
     // The first choice starts out chosen. The widget belongs to the parent it is added to.
     GtkWidget* create(GtkWindow* window, const std::vector<std::string>& choices);
 
+    void select(int index); // does not call onChosen
+
     std::function<void(int)> onChosen;
 
 private:
