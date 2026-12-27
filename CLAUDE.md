@@ -1,12 +1,15 @@
 # Diff Checker
 
-Lightweight, offline Windows diff tool. C++20, plain Win32 API, built with MSVC through CMake.
+Lightweight, offline diff tool. C++20 and CMake, with one portable core and a native UI per platform. Windows
+(plain Win32 API, MSVC) works today. Linux (GTK 4) and macOS (AppKit) are planned; there, only the core and its
+tests build so far.
 
 ## Commands
 
 - Configure: `cmake --preset x64`
 - Build: `cmake --build --preset x64-debug` (or `x64-release`)
 - Test: `ctest --preset x64-debug`
+- Linux or macOS: use the `unix-debug` or `unix-release` preset for all three steps
 - Run: `out/build/x64/Debug/DiffChecker.exe [left-file [right-file]]`
 
 `cl` does not need to be on PATH; CMake's Visual Studio generator finds it. If `cmake` is missing or too
@@ -15,15 +18,19 @@ old for the installed Visual Studio, use the bundled one under
 
 ## Layout
 
-- `src/diff_engine`: Myers diff on integer ids. No Windows or text knowledge.
-- `src/comparison`: lines, options, row pairing, word highlights, unified diff output.
-- `src/text_file`: reading files, detecting encodings and line endings.
-- `src/diff_view`: the control that draws a `Comparison`.
-- `src/main_window`: toolbar, edit panes, files, clipboard.
-- `diffcore` (the first three) has no UI code, and `tests/` covers it.
+- `src/core/diff_engine`: Myers diff on integer ids. No Windows or text knowledge.
+- `src/core/comparison`: lines, options, row pairing, word highlights, unified diff output.
+- `src/core/text_decoding`: detecting encodings and line endings.
+- `src/core/unicode`: letters and lowercase. Its tables come from `tools/generate_unicode_tables.py`.
+- `src/platform/win32/diff_view`: the control that draws a `Comparison`.
+- `src/platform/win32/main_window`: toolbar, edit panes, files, clipboard.
+- `src/platform/win32/file_reader`: reading files, and text in the system code page.
+- `main.cpp`: the Win32 entry point. It stays in the project root.
+- `diffcore` is everything in `src/core`, and `tests/` covers it.
 
 ## Constraints
 
+- `src/core` makes no operating system calls. Its text is UTF-16 (`char16_t`) on every platform.
 - C++ headers are `.hpp`; `.h` is only for C headers. Include project headers relative to `src/` (no `../` or
   `src/` prefix), which CMake puts on the include path.
 - Keep it lightweight: no third-party libraries or UI frameworks, and link the runtime statically.
@@ -33,5 +40,5 @@ old for the installed Visual Studio, use the bundled one under
 
 ## Not yet checked
 
-- First build with MSVC (developed with GCC, tested under Wine).
+- Building the core on macOS, or with libc++.
 - Drag and drop, the Open dialog, and moving between monitors with different scaling.

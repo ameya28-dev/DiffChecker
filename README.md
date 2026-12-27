@@ -17,6 +17,14 @@ The app is then at `out/build/x64/Release/DiffChecker.exe`. MSVC does not need t
 If `cmake` is not found, run the commands from "x64 Native Tools Command Prompt for VS", or open the
 folder in Visual Studio or CLion.
 
+### Linux and macOS
+
+There is no app for these yet. The comparison code and its tests build with GCC or Clang:
+
+    cmake --preset unix-debug
+    cmake --build --preset unix-debug
+    ctest --preset unix-debug
+
 ## Use
 
     DiffChecker.exe [left-file [right-file]]
