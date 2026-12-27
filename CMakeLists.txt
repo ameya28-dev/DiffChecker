@@ -33,7 +33,7 @@ add_library(diffapp STATIC
   src/app/documents.cpp src/app/documents.hpp)
 target_link_libraries(diffapp PUBLIC diffcore)
 
-# The app. Linux and macOS have no UI yet, so only the shared code and its tests are built there.
+# The app. macOS has no UI yet, so only the shared code and its tests are built there.
 if(WIN32)
   enable_language(RC)
   add_executable(DiffChecker WIN32
@@ -52,6 +52,26 @@ if(WIN32)
     target_link_options(DiffChecker PRIVATE /MANIFEST:NO)
   else()
     target_link_options(DiffChecker PRIVATE -static -municode)
+  endif()
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_package(PkgConfig)
+  if(PkgConfig_FOUND)
+    pkg_check_modules(GTK4 IMPORTED_TARGET gtk4>=4.10)
+  endif()
+  if(GTK4_FOUND)
+    add_executable(DiffChecker
+      main.cpp
+      src/platform/linux/application.cpp src/platform/linux/application.hpp
+      src/platform/linux/diff_view.cpp src/platform/linux/diff_view.hpp
+      src/platform/linux/gtk_util.hpp
+      src/platform/linux/main_window.cpp src/platform/linux/main_window.hpp
+      src/platform/unix/file_reader.cpp src/platform/unix/file_reader.hpp)
+    target_link_libraries(DiffChecker PRIVATE diffapp PkgConfig::GTK4)
+  else()
+    message(WARNING "The app needs GTK 4.10 or later and pkg-config, so only the shared code is built. Install:\n"
+      "  Arch:            sudo pacman -Syu gtk4 pkgconf\n"
+      "  Debian, Ubuntu:  sudo apt install libgtk-4-dev pkg-config\n"
+      "  Fedora:          sudo dnf install gtk4-devel pkgconf")
   endif()
 endif()
 
@@ -77,8 +97,15 @@ endif()
 # Static analysis: cmake --build --preset x64-debug --target cppcheck
 find_program(CPPCHECK cppcheck HINTS "$ENV{ProgramFiles}/Cppcheck")
 if(CPPCHECK)
+  # The project file describes Windows. Each platform's UI is a program of its own, so check only the one built here.
+  # cppcheck's own GTK description is left out: it reports GTK's checked casts as unsafe C casts.
+  if(WIN32)
+    set(cppcheck_platform -isrc/platform/linux -isrc/platform/unix)
+  else()
+    set(cppcheck_platform -isrc/platform/win32 -U_WIN32 --platform=unix64)
+  endif()
   add_custom_target(cppcheck
-    COMMAND ${CPPCHECK} --project=diffchecker.cppcheck
+    COMMAND ${CPPCHECK} --project=diffchecker.cppcheck ${cppcheck_platform}
       --std=c++20 --enable=all --inconclusive --check-level=exhaustive --inline-suppr --quiet
       --error-exitcode=1
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
@@ -93,13 +120,17 @@ if(CLANG_TIDY)
   execute_process(COMMAND ${CLANG_TIDY} --version OUTPUT_VARIABLE clang_tidy_version)
   string(REGEX MATCH "version ([0-9]+)" clang_tidy_version "${clang_tidy_version}")
   if(CMAKE_MATCH_1 GREATER_EQUAL 22)
-    set(tidy_sources src/app/diff_viewer.cpp src/app/documents.cpp src/core/comparison.cpp src/core/diff_engine.cpp src/core/text_decoding.cpp
-      src/core/unicode.cpp tests/diffapp_tests.cpp tests/diffcore_tests.cpp)
+    set(tidy_sources src/app/diff_viewer.cpp src/app/documents.cpp src/core/comparison.cpp src/core/diff_engine.cpp
+      src/core/text_decoding.cpp src/core/unicode.cpp tests/diffapp_tests.cpp tests/diffcore_tests.cpp)
     set(tidy_flags -std=c++20 -Isrc -Itests)
     if(WIN32)
       list(APPEND tidy_sources main.cpp src/platform/win32/diff_view.cpp src/platform/win32/file_reader.cpp
         src/platform/win32/main_window.cpp)
       list(APPEND tidy_flags -DUNICODE -D_UNICODE -DNOMINMAX -DWIN32_LEAN_AND_MEAN -D_WIN32_WINNT=0x0A00)
+    elseif(GTK4_FOUND)
+      list(APPEND tidy_sources main.cpp src/platform/linux/application.cpp src/platform/linux/diff_view.cpp
+        src/platform/linux/main_window.cpp src/platform/unix/file_reader.cpp)
+      list(APPEND tidy_flags ${GTK4_CFLAGS})
     endif()
     # One target per file, so that --parallel checks them at the same time.
     add_custom_target(clang-tidy)

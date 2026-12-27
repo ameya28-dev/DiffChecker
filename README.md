@@ -1,9 +1,11 @@
 # Diff Checker
 
-A small, offline text comparison tool for Windows 10 and 11, written in C++20 with the plain Win32 API.
-It has no third-party dependencies. It only reads files, never changes them, and never uses the network.
+A small, offline text comparison tool, written in C++20. It uses each system's own controls: the plain Win32 API on
+Windows 10 and 11, and GTK 4 on Linux. It only reads files, never changes them, and never uses the network.
 
 ## Build
+
+### Windows
 
 You need Visual Studio with the "Desktop development with C++" workload, and CMake 3.21 or later.
 Visual Studio 2026 (version 18) needs CMake 4.2 or later; the copy bundled with it is new enough.
@@ -17,17 +19,29 @@ The app is then at `out/build/x64/Release/DiffChecker.exe`. MSVC does not need t
 If `cmake` is not found, run the commands from "x64 Native Tools Command Prompt for VS", or open the
 folder in Visual Studio or CLion.
 
-### Linux and macOS
+### Linux
 
-There is no app for these yet. The comparison code and its tests build with GCC or Clang:
+You need GCC or Clang, CMake 3.21 or later, and GTK 4.10 or later from your distribution:
 
-    cmake --preset unix-debug
-    cmake --build --preset unix-debug
-    ctest --preset unix-debug
+| Distribution | Command |
+| --- | --- |
+| Arch | `sudo pacman -Syu gtk4 pkgconf` |
+| Debian, Ubuntu | `sudo apt install libgtk-4-dev pkg-config` |
+| Fedora | `sudo dnf install gtk4-devel pkgconf` |
+
+    cmake --preset unix-release
+    cmake --build --preset unix-release
+    ctest --preset unix-release
+
+Without GTK, only the comparison code and its tests are built.
+
+### macOS
+
+There is no app yet. The Linux commands build the comparison code and its tests.
 
 ## Use
 
-    DiffChecker.exe [left-file [right-file]]
+    DiffChecker [left-file [right-file]]
 
 | Key | Action |
 | --- | --- |

@@ -25,8 +25,8 @@ namespace {
 
 } // namespace
 
-void DiffViewer::setComparison(Comparison comparison) {
-    comparison_ = std::move(comparison);
+void DiffViewer::setComparison(Comparison newComparison) {
+    comparison_ = std::move(newComparison);
     current_    = -1;
     scrollTo(0, 0);
     goToBlock(0);
@@ -107,9 +107,9 @@ void DiffViewer::scroll(const Scroll request) {
     }
 }
 
-void DiffViewer::scrollTo(const int top, const int column) {
-    top_    = std::max(0, std::min(top, totalRows() - visibleRows()));
-    column_ = std::max(0, std::min(column, totalColumns() - visibleColumns()));
+void DiffViewer::scrollTo(const int newTop, const int newColumn) {
+    top_    = std::max(0, std::min(newTop, totalRows() - visibleRows()));
+    column_ = std::max(0, std::min(newColumn, totalColumns() - visibleColumns()));
 }
 
 void DiffViewer::scrollBy(const int rows, const int columns) {

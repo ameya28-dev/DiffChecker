@@ -59,7 +59,7 @@ namespace {
             std::u16string text;
             if (const HANDLE data = GetClipboardData(CF_UNICODETEXT)) {
                 if (const auto* chars = static_cast<const wchar_t*>(GlobalLock(data))) {
-                    text = withCrlf(asUtf16(chars));
+                    text = withLineBreaks(asUtf16(chars), LineBreak::CrLf);
                     GlobalUnlock(data);
                 }
             }

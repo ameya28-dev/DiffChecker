@@ -100,24 +100,35 @@ namespace {
 
     void encodingsAreDetected() {
         using namespace std::string_literals;
-        CHECK(decodeText("a\nb").text == u"a\r\nb" && decodeText("a\nb").description == u"UTF-8, LF");
-        CHECK(decodeText("\xEF\xBB\xBFx").text == u"x"
-              && decodeText("\xEF\xBB\xBFx").description == u"UTF-8 BOM, one line");
-        CHECK(decodeText("\xFF\xFEh\0i\0"s).text == u"hi");
-        CHECK(decodeText("\xFE\xFF\0h\0i"s).text == u"hi");
-        CHECK(decodeText("\xE6\x97\xA5").text == u"\x65E5");
-        CHECK(decodeText("caf\xE9").description == u"ANSI, one line");
-        CHECK(decodeText("a\r\nb\nc").description == u"UTF-8, mixed line endings");
-        CHECK(decodeText("a\0b"s).text
+        CHECK(decodeText("a\nb", LineBreak::CrLf).text == u"a\r\nb"
+              && decodeText("a\nb", LineBreak::CrLf).description == u"UTF-8, LF");
+        CHECK(decodeText("\xEF\xBB\xBFx", LineBreak::CrLf).text == u"x"
+              && decodeText("\xEF\xBB\xBFx", LineBreak::CrLf).description == u"UTF-8 BOM, one line");
+        CHECK(decodeText("\xFF\xFEh\0i\0"s, LineBreak::CrLf).text == u"hi");
+        CHECK(decodeText("\xFE\xFF\0h\0i"s, LineBreak::CrLf).text == u"hi");
+        CHECK(decodeText("\xE6\x97\xA5", LineBreak::CrLf).text == u"\x65E5");
+        CHECK(decodeText("caf\xE9", LineBreak::CrLf).description == u"ANSI, one line");
+        CHECK(decodeText("a\r\nb\nc", LineBreak::CrLf).description == u"UTF-8, mixed line endings");
+        CHECK(decodeText("a\0b"s, LineBreak::CrLf).text
               == u"a\xFFFD"
                  u"b");
-        CHECK(decodeText("").text.empty());
-        CHECK(decodeText("\xF0\x9F\x98\x80").text == u"\xD83D\xDE00");
-        CHECK(decodeText("\x80 caf\xE9").text == u"\x20AC caf\xE9");
+        CHECK(decodeText("", LineBreak::CrLf).text.empty());
+        CHECK(decodeText("\xF0\x9F\x98\x80", LineBreak::CrLf).text == u"\xD83D\xDE00");
+        CHECK(decodeText("\x80 caf\xE9", LineBreak::CrLf).text == u"\x20AC caf\xE9");
         for (const char* invalid :
             {"\xC0\xAF", "\xE0\x80\x80", "\xED\xA0\x80", "\xF4\x90\x80\x80", "\xE6\x97", "\x80"}) {
-            CHECK(decodeText(invalid).description == u"ANSI, one line");
+            CHECK(decodeText(invalid, LineBreak::CrLf).description == u"ANSI, one line");
         }
+    }
+
+    void textIsConverted() {
+        CHECK(decodeText("a\r\nb\rc\n", LineBreak::Lf).text == u"a\nb\nc\n");
+        CHECK(withLineBreaks(u"a\r\nb\n", LineBreak::Lf) == u"a\nb\n");
+        const std::string utf8 = "a\xC3\xA9\xE6\x97\xA5\xF0\x9F\x98\x80";
+        CHECK(toUtf8(u"a\xE9\x65E5\xD83D\xDE00") == utf8);
+        CHECK(fromUtf8(utf8) == u"a\xE9\x65E5\xD83D\xDE00");
+        CHECK(toUtf8(u"\xD83D!") == "\xEF\xBF\xBD!" && toUtf8(u"\xDE00") == "\xEF\xBF\xBD");
+        CHECK(!fromUtf8("\xFF"));
     }
 
     void charactersAreClassified() {
@@ -140,5 +151,6 @@ int main() {
     unifiedDiffIsCorrect();
     encodingsAreDetected();
     charactersAreClassified();
+    textIsConverted();
     return reportChecks();
 }

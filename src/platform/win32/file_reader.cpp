@@ -64,5 +64,5 @@ std::optional<LoadedText> loadTextFile(const std::wstring& path, std::wstring& e
         done += got;
     }
     bytes.resize(done);
-    return decodeText(bytes, decodeSystemCodePage);
+    return decodeText(bytes, LineBreak::CrLf, decodeSystemCodePage);
 }

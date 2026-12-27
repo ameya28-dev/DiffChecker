@@ -1,8 +1,8 @@
 # Diff Checker
 
 Lightweight, offline diff tool. C++20 and CMake, with shared code for everything but the windows, and a native UI
-per platform. Windows (plain Win32 API, MSVC) works today. Linux (GTK 4) and macOS (AppKit) are planned; there, only
-the shared code and its tests build so far.
+per platform. Windows (plain Win32 API, MSVC) and Linux (GTK 4) work today. macOS (AppKit) is planned; there, only the
+shared code and its tests build so far.
 
 ## Commands
 
@@ -32,8 +32,11 @@ old for the installed Visual Studio, use the bundled one under
 - `src/platform/win32/diff_view`: the control around a `DiffViewer`: input, scroll bars, and a GDI `Canvas`.
 - `src/platform/win32/main_window`: toolbar, edit panes, files, clipboard.
 - `src/platform/win32/file_reader`: reading files, and text in the system code page.
+- `src/platform/linux/diff_view`: the same control in GTK 4. Its `Canvas` draws through GTK's snapshots.
+- `src/platform/linux/main_window`: the GTK window. `application` starts it; `gtk_util` owns GTK objects.
+- `src/platform/unix/file_reader`: reading files on Linux, and later on macOS.
 - `src/platform/win32/windows_api`: the Windows headers, in the order they need. Include it, not `<windows.h>`.
-- `main.cpp`: the Win32 entry point. It stays in the project root.
+- `main.cpp`: the entry point for every platform. It stays in the project root.
 - `diffcore` is everything in `src/core` and `diffapp` everything in `src/app`. Each has its tests in `tests/`.
 
 ## Constraints
@@ -49,7 +52,11 @@ old for the installed Visual Studio, use the bundled one under
   `#pragma once`. Windows types and calling conventions stay in `src/platform/win32` and `main.cpp`.
 - C++ headers are `.hpp`; `.h` is only for C headers. Include project headers relative to `src/` (no `../` or
   `src/` prefix), which CMake puts on the include path.
-- Keep it lightweight: no third-party libraries or UI frameworks, and link the runtime statically.
+- Keep it lightweight: no third-party libraries or UI frameworks, and link the runtime statically on Windows. Linux
+  uses the system's GTK 4, which CMake finds with pkg-config. Without it, only the shared code is built.
+- Core text uses CRLF on Windows, as its edit controls need, and LF on Linux. GTK takes UTF-8, so convert only what is
+  drawn.
+- cppcheck and clang-tidy check only the UI of the platform they run on, so run them on both after changing shared code.
 - Never write to the user's files, and never use the network.
 - Drawing must stay proportional to what is on screen, so files with 200,000 lines stay smooth.
 - The manifest is embedded through `res/app.rc`, so the linker's own manifest is turned off.
@@ -57,4 +64,5 @@ old for the installed Visual Studio, use the bundled one under
 ## Not yet checked
 
 - Building the shared code on macOS, or with libc++.
-- Drag and drop, the Open dialog, and moving between monitors with different scaling.
+- Windows: drag and drop, the Open dialog, and moving between monitors with different scaling.
+- Linux: dragging a file from a real file manager, touchpad scrolling, screen readers, and fractional scaling.

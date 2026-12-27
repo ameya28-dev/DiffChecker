@@ -27,7 +27,7 @@ enum class Scroll {
 // about windows. After any change, the platform redraws and updates its scroll bars.
 class DiffViewer {
 public:
-    void setComparison(Comparison comparison); // also jumps to the first difference
+    void setComparison(Comparison newComparison); // also jumps to the first difference
 
     const Comparison& comparison() const {
         return comparison_;
@@ -51,7 +51,7 @@ public:
     void goToBlock(int index); // wraps around at both ends
 
     void scroll(Scroll request);
-    void scrollTo(int top, int column);
+    void scrollTo(int newTop, int newColumn);
     void scrollBy(int rows, int columns);
 
     // The strip at the right edge shows the whole comparison. Dragging in it scrolls.
