@@ -1,4 +1,6 @@
-#pragma once
+#ifndef DIFFCHECKER_PLATFORM_WIN32_MAIN_WINDOW_HPP
+#define DIFFCHECKER_PLATFORM_WIN32_MAIN_WINDOW_HPP
+
 #include <windows.h>
 #include <shellapi.h>
 
@@ -60,3 +62,5 @@ private:
     bool showingDiff_ = false;
     bool settingText_ = false; // true while the program, not the user, changes a pane
 };
+
+#endif // DIFFCHECKER_PLATFORM_WIN32_MAIN_WINDOW_HPP

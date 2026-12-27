@@ -1,4 +1,6 @@
-#pragma once
+#ifndef DIFFCHECKER_CORE_UNICODE_HPP
+#define DIFFCHECKER_CORE_UNICODE_HPP
+
 #include <string>
 #include <string_view>
 
@@ -13,3 +15,5 @@ bool isLetterOrDigit(char16_t c);
 void toLower(std::u16string &s);
 
 void appendCodePoint(std::u16string &out, char32_t c);
+
+#endif // DIFFCHECKER_CORE_UNICODE_HPP

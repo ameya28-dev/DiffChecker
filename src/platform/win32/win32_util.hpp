@@ -1,4 +1,6 @@
-#pragma once
+#ifndef DIFFCHECKER_PLATFORM_WIN32_WIN32_UTIL_HPP
+#define DIFFCHECKER_PLATFORM_WIN32_WIN32_UTIL_HPP
+
 #include <windows.h>
 
 #include <memory>
@@ -43,3 +45,5 @@ template <class T> LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM w
         return 0;
     }
 }
+
+#endif // DIFFCHECKER_PLATFORM_WIN32_WIN32_UTIL_HPP

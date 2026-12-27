@@ -1,4 +1,6 @@
-#pragma once
+#ifndef DIFFCHECKER_CORE_TEXT_DECODING_HPP
+#define DIFFCHECKER_CORE_TEXT_DECODING_HPP
+
 #include <string>
 #include <string_view>
 
@@ -16,3 +18,5 @@ std::u16string decodeWindows1252(std::string_view bytes);
 
 // Detects the encoding: a byte order mark, then valid UTF-8, then whatever `legacy` decodes.
 LoadedText decodeText(std::string_view bytes, LegacyDecoder legacy = decodeWindows1252);
+
+#endif // DIFFCHECKER_CORE_TEXT_DECODING_HPP

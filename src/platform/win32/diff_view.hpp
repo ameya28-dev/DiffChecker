@@ -1,4 +1,6 @@
-#pragma once
+#ifndef DIFFCHECKER_PLATFORM_WIN32_DIFF_VIEW_HPP
+#define DIFFCHECKER_PLATFORM_WIN32_DIFF_VIEW_HPP
+
 #include <windows.h>
 
 #include <functional>
@@ -61,3 +63,5 @@ private:
     std::wstring chars_;
     std::vector<int> sources_, extents_;
 };
+
+#endif // DIFFCHECKER_PLATFORM_WIN32_DIFF_VIEW_HPP

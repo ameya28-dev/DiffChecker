@@ -1,4 +1,6 @@
-#pragma once
+#ifndef DIFFCHECKER_CORE_COMPARISON_HPP
+#define DIFFCHECKER_CORE_COMPARISON_HPP
+
 #include <array>
 #include <string>
 #include <string_view>
@@ -97,3 +99,5 @@ private:
     int maxColumns_ = 0;
     mutable std::unordered_map<int, Highlights> highlightCache_;
 };
+
+#endif // DIFFCHECKER_CORE_COMPARISON_HPP

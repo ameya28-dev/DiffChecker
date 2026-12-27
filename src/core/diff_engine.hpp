@@ -1,4 +1,6 @@
-#pragma once
+#ifndef DIFFCHECKER_CORE_DIFF_ENGINE_HPP
+#define DIFFCHECKER_CORE_DIFF_ENGINE_HPP
+
 #include <span>
 #include <vector>
 
@@ -12,3 +14,5 @@ struct DiffFlags {
 // algorithm in linear memory. The result is always a valid diff. It is minimal
 // unless the inputs are so different that the search cost limit is reached.
 DiffFlags diffIds(std::span<const int> left, std::span<const int> right);
+
+#endif // DIFFCHECKER_CORE_DIFF_ENGINE_HPP

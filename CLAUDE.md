@@ -31,6 +31,8 @@ old for the installed Visual Studio, use the bundled one under
 ## Constraints
 
 - `src/core` makes no operating system calls. Its text is UTF-16 (`char16_t`) on every platform.
+- Stick to standard C++: no compiler extensions, and include guards (`DIFFCHECKER_<PATH>_HPP`) instead of
+  `#pragma once`. Windows types and calling conventions stay in `src/platform/win32` and `main.cpp`.
 - C++ headers are `.hpp`; `.h` is only for C headers. Include project headers relative to `src/` (no `../` or
   `src/` prefix), which CMake puts on the include path.
 - Keep it lightweight: no third-party libraries or UI frameworks, and link the runtime statically.
