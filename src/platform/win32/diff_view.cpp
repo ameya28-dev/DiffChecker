@@ -1,10 +1,10 @@
-#include "diff_view.hpp"
+#include "platform/win32/diff_view.hpp"
 
 #include <windowsx.h>
 
 #include <algorithm>
 
-#include "win32_util.hpp"
+#include "platform/win32/win32_util.hpp"
 
 namespace {
 

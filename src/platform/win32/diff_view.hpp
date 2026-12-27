@@ -4,7 +4,7 @@
 #include <functional>
 #include <vector>
 
-#include "comparison.hpp"
+#include "core/comparison.hpp"
 
 // Child window that draws a Comparison, side by side or inline.
 class DiffView {

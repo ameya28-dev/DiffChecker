@@ -1,6 +1,6 @@
 #include <windows.h>
 
-#include "main_window.hpp"
+#include "platform/win32/main_window.hpp"
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
     MainWindow window;

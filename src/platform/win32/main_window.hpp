@@ -5,8 +5,8 @@
 #include <array>
 #include <string>
 
-#include "diff_view.hpp"
-#include "win32_util.hpp"
+#include "platform/win32/diff_view.hpp"
+#include "platform/win32/win32_util.hpp"
 
 // The application window: a toolbar, two text panes to edit, and the diff view.
 class MainWindow {

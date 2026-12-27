@@ -1,4 +1,4 @@
-#include "main_window.hpp"
+#include "platform/win32/main_window.hpp"
 
 #include <commctrl.h>
 #include <commdlg.h>
@@ -10,7 +10,7 @@
 #include <optional>
 #include <utility>
 
-#include "text_file.hpp"
+#include "core/text_file.hpp"
 
 namespace {
 

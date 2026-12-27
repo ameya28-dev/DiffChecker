@@ -25,18 +25,18 @@ endif()
 
 # Comparison logic, with no UI code, so the tests can use it.
 add_library(diffcore STATIC
-  src/comparison.cpp src/comparison.hpp
-  src/diff_engine.cpp src/diff_engine.hpp
-  src/text_file.cpp src/text_file.hpp)
+  src/core/comparison.cpp src/core/comparison.hpp
+  src/core/diff_engine.cpp src/core/diff_engine.hpp
+  src/core/text_file.cpp src/core/text_file.hpp)
 # Project headers are included relative to src/, wherever the including file is.
 target_include_directories(diffcore PUBLIC src)
 target_link_libraries(diffcore PUBLIC project_options user32)
 
 add_executable(DiffChecker WIN32
   main.cpp
-  src/diff_view.cpp src/diff_view.hpp
-  src/main_window.cpp src/main_window.hpp
-  src/win32_util.hpp
+  src/platform/win32/diff_view.cpp src/platform/win32/diff_view.hpp
+  src/platform/win32/main_window.cpp src/platform/win32/main_window.hpp
+  src/platform/win32/win32_util.hpp
   res/app.rc)
 target_link_libraries(DiffChecker PRIVATE diffcore gdi32 comctl32 comdlg32 shell32)
 if(MSVC)

@@ -1,11 +1,11 @@
-#include "comparison.hpp"
+#include "core/comparison.hpp"
 
 #include <windows.h>
 
 #include <algorithm>
 #include <cstdint>
 
-#include "diff_engine.hpp"
+#include "core/diff_engine.hpp"
 
 namespace {
 

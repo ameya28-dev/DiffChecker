@@ -5,9 +5,9 @@
 #include <string>
 #include <vector>
 
-#include "comparison.hpp"
-#include "diff_engine.hpp"
-#include "text_file.hpp"
+#include "core/comparison.hpp"
+#include "core/diff_engine.hpp"
+#include "core/text_file.hpp"
 
 namespace {
 
