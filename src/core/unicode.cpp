@@ -57,3 +57,8 @@ void appendCodePoint(std::u16string& out, const char32_t c) {
         out += static_cast<char16_t>(0xDC00 + (c & 0x3FF));
     }
 }
+
+std::u16string decimal(const int value) {
+    const std::string s = std::to_string(value);
+    return {s.begin(), s.end()};
+}

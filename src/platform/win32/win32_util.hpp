@@ -4,7 +4,6 @@
 #include <memory>
 #include <new>
 #include <string>
-#include <string_view>
 #include <type_traits>
 
 #include "platform/win32/windows_api.hpp"
@@ -39,10 +38,6 @@ inline wchar_t* asWide(char16_t* s) {
 
 inline const char16_t* asUtf16(const wchar_t* s) {
     return reinterpret_cast<const char16_t*>(s);
-}
-
-inline std::wstring toWide(std::u16string_view s) {
-    return {s.begin(), s.end()};
 }
 
 inline std::u16string windowText(HWND hwnd) {

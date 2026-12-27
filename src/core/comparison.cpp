@@ -129,11 +129,6 @@ namespace {
         });
     }
 
-    std::u16string decimal(const int value) {
-        const std::string s = std::to_string(value);
-        return {s.begin(), s.end()};
-    }
-
 } // namespace
 
 TextLines::TextLines(std::u16string text, const bool foldCase) : text_(std::move(text)) {

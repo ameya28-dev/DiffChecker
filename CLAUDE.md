@@ -1,8 +1,8 @@
 # Diff Checker
 
-Lightweight, offline diff tool. C++20 and CMake, with one portable core and a native UI per platform. Windows
-(plain Win32 API, MSVC) works today. Linux (GTK 4) and macOS (AppKit) are planned; there, only the core and its
-tests build so far.
+Lightweight, offline diff tool. C++20 and CMake, with shared code for everything but the windows, and a native UI per platform. Windows
+(plain Win32 API, MSVC) works today. Linux (GTK 4) and macOS (AppKit) are planned; there, only the shared
+code and its tests build so far.
 
 ## Commands
 
@@ -26,16 +26,19 @@ old for the installed Visual Studio, use the bundled one under
 - `src/core/comparison`: lines, options, row pairing, word highlights, unified diff output.
 - `src/core/text_decoding`: detecting encodings and line endings.
 - `src/core/unicode`: letters and lowercase. Its tables come from `tools/generate_unicode_tables.py`.
-- `src/platform/win32/diff_view`: the control that draws a `Comparison`.
+- `src/app/diff_viewer`: shows a `Comparison`: scrolling, moving between differences, colours, what each row draws.
+- `src/app/canvas`: the three drawing operations a platform provides for it.
+- `src/app/documents`: which file is on each side, and the wording of labels and status text.
+- `src/platform/win32/diff_view`: the control around a `DiffViewer`: input, scroll bars, and a GDI `Canvas`.
 - `src/platform/win32/main_window`: toolbar, edit panes, files, clipboard.
 - `src/platform/win32/file_reader`: reading files, and text in the system code page.
 - `src/platform/win32/windows_api`: the Windows headers, in the order they need. Include it, not `<windows.h>`.
 - `main.cpp`: the Win32 entry point. It stays in the project root.
-- `diffcore` is everything in `src/core`, and `tests/` covers it.
+- `diffcore` is everything in `src/core` and `diffapp` everything in `src/app`. Each has its tests in `tests/`.
 
 ## Constraints
 
-- `src/core` makes no operating system calls. Its text is UTF-16 (`char16_t`) on every platform.
+- `src/core` and `src/app` make no operating system calls. Behaviour that every platform needs goes there, not in a UI. Their text is UTF-16 (`char16_t`) on every platform.
 - Code must be clang-formatted and have no cppcheck findings. Fix findings; suppress one only if it is wrong, with
   an inline comment saying why. `diffchecker.cppcheck` holds the paths and suppressions, `CMakeLists.txt` the flags.
 - Before finishing a change, run the `cppcheck` and `clang-tidy` targets and add no new findings. `.clang-tidy` turns
@@ -52,5 +55,5 @@ old for the installed Visual Studio, use the bundled one under
 
 ## Not yet checked
 
-- Building the core on macOS, or with libc++.
+- Building the shared code on macOS, or with libc++.
 - Drag and drop, the Open dialog, and moving between monitors with different scaling.

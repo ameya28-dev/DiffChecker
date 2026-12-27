@@ -3,6 +3,7 @@
     <platform>win64</platform>
     <includedir>
         <dir name="src/"/>
+        <dir name="tests/"/>
     </includedir>
     <defines>
         <define name="_WIN32"/>

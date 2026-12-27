@@ -320,12 +320,12 @@ void MainWindow::onCommand(const int id, const int notification) {
         break;
     case IdPrevious:
         if (showingDiff_) {
-            view_.goToBlock(view_.currentBlock() - 1);
+            view_.goToBlock(view_.viewer().currentBlock() - 1);
         }
         break;
     case IdNext:
         if (showingDiff_) {
-            view_.goToBlock(view_.currentBlock() + 1);
+            view_.goToBlock(view_.viewer().currentBlock() + 1);
         }
         break;
     case IdSwap:
@@ -359,19 +359,9 @@ void MainWindow::onCommand(const int id, const int notification) {
 }
 
 void MainWindow::onEdited(const Side side) {
-    Pane& pane = panes_[side];
-    if (pane.path.empty()) {
-        return;
+    if (documents_.hasFile(side) && documents_.edited(side, GetWindowTextLengthW(panes_[side].edit) == 0)) {
+        updateLabel(side);
     }
-    const bool empty = GetWindowTextLengthW(pane.edit) == 0;
-    if (!empty && pane.edited) {
-        return;
-    }
-    pane.edited = !empty;
-    if (empty) {
-        pane.path.clear();
-    }
-    updateLabel(side);
 }
 
 // One file goes to the pane it was dropped on. Two files are compared right away.
@@ -452,10 +442,7 @@ bool MainWindow::loadFile(const Side side, const std::wstring& path) {
         return false;
     }
     setEditText(side, file->text);
-    Pane& pane       = panes_[side];
-    pane.path        = path;
-    pane.description = toWide(file->description);
-    pane.edited      = false;
+    documents_.loaded(side, asUtf16(path.c_str()), std::move(file->description));
     updateLabel(side);
     return true;
 }
@@ -483,61 +470,28 @@ void MainWindow::swapSides() {
     const std::u16string left = windowText(panes_[Left].edit), right = windowText(panes_[Right].edit);
     setEditText(Left, right);
     setEditText(Right, left);
-    std::swap(panes_[Left].path, panes_[Right].path);
-    std::swap(panes_[Left].description, panes_[Right].description);
-    std::swap(panes_[Left].edited, panes_[Right].edited);
+    documents_.swapSides();
     updateLabel(Left);
     updateLabel(Right);
     refreshDiff();
 }
 
 void MainWindow::copyDiff() {
-    if (!showingDiff_ || view_.comparison().blocks().empty()) {
+    const Comparison& comparison = view_.viewer().comparison();
+    if (!showingDiff_ || comparison.blocks().empty()) {
         return;
     }
-    const auto name = [this](const Side side, const char16_t* const fallback) {
-        return std::u16string(panes_[side].path.empty() ? fallback : asUtf16(panes_[side].path.c_str()));
-    };
-    const bool copied =
-        copyToClipboard(hwnd_, view_.comparison().unifiedDiff(name(Left, u"original"), name(Right, u"changed")));
-    SetWindowTextW(status_, copied ? L"Copied the differences to the clipboard in unified diff format."
-                                   : L"Could not copy. Another program may be using the clipboard.");
+    const bool copied = copyToClipboard(hwnd_, documents_.unifiedDiff(comparison));
+    SetWindowTextW(status_, asWide(copied ? kCopiedStatus : kNotCopiedStatus));
 }
 
 void MainWindow::updateLabel(const Side side) const {
-    const Pane& pane = panes_[side];
-    std::wstring s   = side == Left ? L"Original: " : L"Changed: ";
-    if (pane.path.empty()) {
-        s += L"paste text, or drop a file here";
-    } else {
-        s += pane.path + (pane.edited ? L" (edited here)" : L"") + L"   (" + pane.description + L")";
-    }
-    SetWindowTextW(pane.label, s.c_str());
+    SetWindowTextW(panes_[side].label, asWide(documents_.label(side).c_str()));
 }
 
 void MainWindow::updateStatus() {
-    if (!showingDiff_) {
-        SetWindowTextW(
-            status_, L"Paste or open two texts, then press Compare (F5). Files are only read, never changed.");
-        return;
-    }
-    const Comparison& c = view_.comparison();
-    std::wstring s;
-    if (c.blocks().empty()) {
-        s = L"No line differences";
-    } else {
-        const Stats stats = c.stats();
-        s = L"Difference " + std::to_wstring(view_.currentBlock() + 1) + L" of " + std::to_wstring(c.blocks().size())
-          + L"   |   Lines: " + std::to_wstring(stats.changed) + L" changed, " + std::to_wstring(stats.removed)
-          + L" removed, " + std::to_wstring(stats.added) + L" added";
-    }
-    if (options_.ignoreWhitespace || options_.ignoreCase) {
-        s += L", ignoring ";
-        s += !options_.ignoreCase ? L"whitespace" : !options_.ignoreWhitespace ? L"case" : L"whitespace and case";
-    }
-    const TextLines &left = c.text(Left), &right = c.text(Right);
-    if (left.count() > 0 && right.count() > 0 && left.endsWithNewline() != right.endsWithNewline()) {
-        s += L"   |   Only one text ends with a line break";
-    }
-    SetWindowTextW(status_, s.c_str());
+    const DiffViewer& viewer = view_.viewer();
+    const std::u16string text =
+        showingDiff_ ? comparisonStatus(viewer.comparison(), viewer.currentBlock(), options_) : kEditingStatus;
+    SetWindowTextW(status_, asWide(text.c_str()));
 }

@@ -21,4 +21,6 @@ void toLower(std::u16string& s);
 
 void appendCodePoint(std::u16string& out, char32_t c);
 
+std::u16string decimal(int value);
+
 #endif // DIFFCHECKER_CORE_UNICODE_HPP

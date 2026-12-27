@@ -26,7 +26,14 @@ add_library(diffcore STATIC
 target_include_directories(diffcore PUBLIC src)
 target_link_libraries(diffcore PUBLIC project_options)
 
-# The app. Linux and macOS have no UI yet, so only the core and its tests are built there.
+# What the app does on every platform, apart from its windows. No operating system calls here either.
+add_library(diffapp STATIC
+  src/app/canvas.hpp
+  src/app/diff_viewer.cpp src/app/diff_viewer.hpp
+  src/app/documents.cpp src/app/documents.hpp)
+target_link_libraries(diffapp PUBLIC diffcore)
+
+# The app. Linux and macOS have no UI yet, so only the shared code and its tests are built there.
 if(WIN32)
   enable_language(RC)
   add_executable(DiffChecker WIN32
@@ -39,7 +46,7 @@ if(WIN32)
     res/app.rc)
   target_compile_definitions(DiffChecker PRIVATE
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
-  target_link_libraries(DiffChecker PRIVATE diffcore user32 gdi32 comctl32 comdlg32 shell32)
+  target_link_libraries(DiffChecker PRIVATE diffapp user32 gdi32 comctl32 comdlg32 shell32)
   if(MSVC)
     # res/app.rc already embeds the manifest.
     target_link_options(DiffChecker PRIVATE /MANIFEST:NO)
@@ -51,17 +58,20 @@ endif()
 include(CheckIPOSupported)
 check_ipo_supported(RESULT ipo_supported OUTPUT ipo_output LANGUAGES CXX)
 if(ipo_supported AND MSVC)
-  set_target_properties(diffcore DiffChecker PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+  set_target_properties(diffcore diffapp DiffChecker PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
 endif()
 
 include(CTest)
 if(BUILD_TESTING)
-  add_executable(diffcore_tests tests/diffcore_tests.cpp)
-  target_link_libraries(diffcore_tests PRIVATE diffcore)
-  if(MINGW)
-    target_link_options(diffcore_tests PRIVATE -static)
-  endif()
-  add_test(NAME diffcore_tests COMMAND diffcore_tests)
+  foreach(library IN ITEMS diffcore diffapp)
+    add_executable(${library}_tests tests/${library}_tests.cpp tests/check.hpp)
+    target_include_directories(${library}_tests PRIVATE tests)
+    target_link_libraries(${library}_tests PRIVATE ${library})
+    if(MINGW)
+      target_link_options(${library}_tests PRIVATE -static)
+    endif()
+    add_test(NAME ${library}_tests COMMAND ${library}_tests)
+  endforeach()
 endif()
 
 # Static analysis: cmake --build --preset x64-debug --target cppcheck
@@ -83,9 +93,9 @@ if(CLANG_TIDY)
   execute_process(COMMAND ${CLANG_TIDY} --version OUTPUT_VARIABLE clang_tidy_version)
   string(REGEX MATCH "version ([0-9]+)" clang_tidy_version "${clang_tidy_version}")
   if(CMAKE_MATCH_1 GREATER_EQUAL 22)
-    set(tidy_sources src/core/comparison.cpp src/core/diff_engine.cpp src/core/text_decoding.cpp
-      src/core/unicode.cpp tests/diffcore_tests.cpp)
-    set(tidy_flags -std=c++20 -Isrc)
+    set(tidy_sources src/app/diff_viewer.cpp src/app/documents.cpp src/core/comparison.cpp src/core/diff_engine.cpp src/core/text_decoding.cpp
+      src/core/unicode.cpp tests/diffapp_tests.cpp tests/diffcore_tests.cpp)
+    set(tidy_flags -std=c++20 -Isrc -Itests)
     if(WIN32)
       list(APPEND tidy_sources main.cpp src/platform/win32/diff_view.cpp src/platform/win32/file_reader.cpp
         src/platform/win32/main_window.cpp)

@@ -1,26 +1,15 @@
-// Plain checks with no test framework, so the project has no dependencies.
 #include <algorithm>
-#include <cstdio>
 #include <random>
 #include <string>
 #include <vector>
 
+#include "check.hpp"
 #include "core/comparison.hpp"
 #include "core/diff_engine.hpp"
 #include "core/text_decoding.hpp"
 #include "core/unicode.hpp"
 
 namespace {
-
-    int failures = 0;
-
-#define CHECK(condition)                                                        \
-    do {                                                                        \
-        if (!(condition)) {                                                     \
-            std::printf("%s:%d: failed: %s\n", __FILE__, __LINE__, #condition); \
-            ++failures;                                                         \
-        }                                                                       \
-    } while (false)
 
     int longestCommonSubsequence(const std::vector<int>& a, const std::vector<int>& b) {
         std::vector<std::vector<int>> best(a.size() + 1, std::vector<int>(b.size() + 1));
@@ -151,8 +140,5 @@ int main() {
     unifiedDiffIsCorrect();
     encodingsAreDetected();
     charactersAreClassified();
-    if (failures == 0) {
-        std::puts("All tests passed");
-    }
-    return failures == 0 ? 0 : 1;
+    return reportChecks();
 }

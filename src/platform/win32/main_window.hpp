@@ -4,6 +4,7 @@
 #include <array>
 #include <string>
 
+#include "app/documents.hpp"
 #include "platform/win32/diff_view.hpp"
 #include "platform/win32/win32_util.hpp"
 #include "platform/win32/windows_api.hpp"
@@ -23,9 +24,6 @@ private:
         HWND edit  = nullptr;
         HWND label = nullptr;
         HWND open  = nullptr;
-        std::wstring path; // empty for pasted text
-        std::wstring description; // encoding and line endings
-        bool edited = false;
     };
 
     int scale(int value) const {
@@ -55,6 +53,7 @@ private:
 
     HINSTANCE instance_ = nullptr;
     std::array<Pane, 2> panes_;
+    Documents documents_;
     DiffView view_;
     HWND status_ = nullptr;
     UniqueFont uiFont_, monoFont_;
