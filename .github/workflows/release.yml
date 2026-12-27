@@ -1,0 +1,100 @@
+# Pushing a tag such as v1.0.0 builds, tests and publishes that version. The tag must match the version in
+# CMakeLists.txt. Running this by hand from the Actions tab does the same without publishing.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - name: windows-x64
+            runner: windows-2025-vs2026
+            configure: x64
+            build: x64-release
+          # Not the newest Ubuntu: the app needs at least the glibc and GTK versions it was built with.
+          - name: linux-x64
+            runner: ubuntu-24.04
+            configure: unix-release
+            build: unix-release
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      CONFIGURE_PRESET: ${{ matrix.configure }}
+      BUILD_PRESET: ${{ matrix.build }}
+      PLATFORM: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the version
+        run: |
+          version=$(sed -nE 's/^project\(DiffChecker VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but CMakeLists.txt says $version."
+            exit 1
+          fi
+          echo "PACKAGE=DiffChecker-$version-$PLATFORM" >> "$GITHUB_ENV"
+
+      - name: Install GTK
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libgtk-4-dev pkg-config
+
+      - name: Build
+        run: |
+          cmake --preset "$CONFIGURE_PRESET"
+          cmake --build --preset "$BUILD_PRESET" --parallel
+
+      - name: Test
+        run: ctest --preset "$BUILD_PRESET"
+
+      - name: Package
+        run: |
+          mkdir "$PACKAGE"
+          cp README.md "$PACKAGE/"
+          cp third_party/lexilla/License.txt "$PACKAGE/Lexilla-License.txt"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cp out/build/x64/Release/DiffChecker.exe "$PACKAGE/"
+            7z a "$PACKAGE.zip" "$PACKAGE"
+          else
+            strip -o "$PACKAGE/DiffChecker" out/build/unix-release/DiffChecker
+            tar -czf "$PACKAGE.tar.gz" "$PACKAGE"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            DiffChecker-*.zip
+            DiffChecker-*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" DiffChecker-* --verify-tag --generate-notes

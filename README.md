@@ -3,6 +3,12 @@
 A small, offline text comparison tool, written in C++20. It uses each system's own controls: the plain Win32 API on
 Windows 10 and 11, and GTK 4 on Linux. It only reads your files, never changes them, and never uses the network.
 
+## Download
+
+The [releases page](https://github.com/ameya28-dev/DiffChecker/releases) has builds for 64-bit Windows and Linux. The
+Linux build needs GTK 4.14 and glibc 2.39 or later, as in Ubuntu 24.04. Windows may warn about the app, because it is
+not signed.
+
 ## Build
 
 ### Windows
@@ -38,6 +44,16 @@ Without GTK, only the comparison code and its tests are built.
 ### macOS
 
 There is no app yet. The Linux commands build the comparison code and its tests.
+
+## Release
+
+Set the version in `CMakeLists.txt`, commit it, and push a matching tag. GitHub then builds, tests and publishes it for
+Windows and Linux.
+
+    git tag v1.0.0
+    git push origin v1.0.0
+
+To try the build without publishing, run the "Release" workflow by hand from the repository's Actions tab.
 
 ## Use
 

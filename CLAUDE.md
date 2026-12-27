@@ -47,6 +47,7 @@ old for the installed Visual Studio, use the bundled one under
 - `src/platform/unix/file_reader`: reading files on Linux, and later on macOS.
 - `src/platform/win32/windows_api`: the Windows headers, in the order they need. Include it, not `<windows.h>`.
 - `third_party/lexilla`: the Lexilla library, unmodified. Its README says how to add a lexer or update it.
+- `.github/workflows/release.yml`: builds, tests and publishes a version when its tag is pushed.
 - `main.cpp`: the entry point for every platform. It stays in the project root.
 - `diffcore` is everything in `src/core` and `diffapp` everything in `src/app`. Each has its tests in `tests/`.
 
