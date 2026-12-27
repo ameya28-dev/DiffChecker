@@ -10,7 +10,8 @@
 #include <optional>
 #include <utility>
 
-#include "core/text_file.hpp"
+#include "core/text_decoding.hpp"
+#include "platform/win32/file_reader.hpp"
 
 namespace {
 
@@ -41,10 +42,10 @@ constexpr ToolbarItem kToolbar[] = {
 // Pasted text can use bare LF line breaks, which an edit control may show as one long line.
 LRESULT CALLBACK editProc(HWND hwnd, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
     if (message == WM_PASTE && IsClipboardFormatAvailable(CF_UNICODETEXT) && OpenClipboard(hwnd)) {
-        std::wstring text;
+        std::u16string text;
         if (const HANDLE data = GetClipboardData(CF_UNICODETEXT)) {
             if (const auto *chars = static_cast<const wchar_t *>(GlobalLock(data))) {
-                text = withCrlf(chars);
+                text = withCrlf(asUtf16(chars));
                 GlobalUnlock(data);
             }
         }
@@ -55,8 +56,8 @@ LRESULT CALLBACK editProc(HWND hwnd, UINT message, WPARAM w, LPARAM l, UINT_PTR,
     return DefSubclassProc(hwnd, message, w, l);
 }
 
-bool copyToClipboard(HWND owner, const std::wstring &text) {
-    const size_t bytes = (text.size() + 1) * sizeof(wchar_t);
+bool copyToClipboard(HWND owner, const std::u16string &text) {
+    const size_t bytes = (text.size() + 1) * sizeof(char16_t);
     const HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, bytes);
     if (!memory) return false;
     std::memcpy(GlobalLock(memory), text.c_str(), bytes);
@@ -339,9 +340,9 @@ void MainWindow::refreshDiff() {
     if (showingDiff_) showDiff();
 }
 
-void MainWindow::setEditText(Side side, const std::wstring &text) {
+void MainWindow::setEditText(Side side, const std::u16string &text) {
     settingText_ = true;
-    SetWindowTextW(panes_[side].edit, text.c_str());
+    SetWindowTextW(panes_[side].edit, asWide(text.c_str()));
     settingText_ = false;
 }
 
@@ -355,7 +356,7 @@ bool MainWindow::loadFile(Side side, const std::wstring &path) {
     setEditText(side, file->text);
     Pane &pane = panes_[side];
     pane.path = path;
-    pane.description = std::move(file->description);
+    pane.description = toWide(file->description);
     pane.edited = false;
     updateLabel(side);
     return true;
@@ -377,7 +378,7 @@ void MainWindow::chooseFile(Side side) {
 }
 
 void MainWindow::swapSides() {
-    const std::wstring left = windowText(panes_[Left].edit), right = windowText(panes_[Right].edit);
+    const std::u16string left = windowText(panes_[Left].edit), right = windowText(panes_[Right].edit);
     setEditText(Left, right);
     setEditText(Right, left);
     std::swap(panes_[Left].path, panes_[Right].path);
@@ -390,10 +391,10 @@ void MainWindow::swapSides() {
 
 void MainWindow::copyDiff() {
     if (!showingDiff_ || view_.comparison().blocks().empty()) return;
-    const auto name = [this](Side side, const wchar_t *fallback) {
-        return panes_[side].path.empty() ? std::wstring(fallback) : panes_[side].path;
+    const auto name = [this](Side side, const char16_t *fallback) {
+        return std::u16string(panes_[side].path.empty() ? fallback : asUtf16(panes_[side].path.c_str()));
     };
-    const bool copied = copyToClipboard(hwnd_, view_.comparison().unifiedDiff(name(Left, L"original"), name(Right, L"changed")));
+    const bool copied = copyToClipboard(hwnd_, view_.comparison().unifiedDiff(name(Left, u"original"), name(Right, u"changed")));
     SetWindowTextW(status_, copied ? L"Copied the differences to the clipboard in unified diff format."
                                    : L"Could not copy. Another program may be using the clipboard.");
 }

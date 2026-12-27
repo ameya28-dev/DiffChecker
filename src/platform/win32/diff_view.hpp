@@ -49,7 +49,7 @@ private:
     void paintInlineRow(HDC dc, int index, int y, int width);
     void paintStrip(HDC dc, const RECT &client);
     void drawNumber(HDC dc, int x, int y, int line);
-    void drawText(HDC dc, int x, int y, int right, std::wstring_view s, const std::vector<Range> &marks,
+    void drawText(HDC dc, int x, int y, int right, std::u16string_view s, const std::vector<Range> &marks,
                   COLORREF markColor);
 
     Comparison comparison_;

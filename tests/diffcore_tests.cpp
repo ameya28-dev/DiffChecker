@@ -7,7 +7,8 @@
 
 #include "core/comparison.hpp"
 #include "core/diff_engine.hpp"
-#include "core/text_file.hpp"
+#include "core/text_decoding.hpp"
+#include "core/unicode.hpp"
 
 namespace {
 
@@ -61,15 +62,15 @@ void engineStaysValidPastTheCostLimit() {
 }
 
 void linesAreSplit() {
-    const TextLines t(L"a\r\nb\nc\rd", false);
-    CHECK(t.count() == 4 && t.line(0) == L"a" && t.line(3) == L"d" && !t.endsWithNewline());
-    CHECK(TextLines(L"a\n", false).count() == 1);
-    CHECK(TextLines(L"\n\n", false).count() == 2);
-    CHECK(TextLines(L"", false).count() == 0 && TextLines(L"", false).endsWithNewline());
+    const TextLines t(u"a\r\nb\nc\rd", false);
+    CHECK(t.count() == 4 && t.line(0) == u"a" && t.line(3) == u"d" && !t.endsWithNewline());
+    CHECK(TextLines(u"a\n", false).count() == 1);
+    CHECK(TextLines(u"\n\n", false).count() == 2);
+    CHECK(TextLines(u"", false).count() == 0 && TextLines(u"", false).endsWithNewline());
 }
 
 void optionsAreRespected() {
-    const std::wstring a = L"one\ntwo\tx\nHello World\n", b = L"one\nTWO x\nhello  world\n";
+    const std::u16string a = u"one\ntwo\tx\nHello World\n", b = u"one\nTWO x\nhello  world\n";
     CHECK(Comparison(a, b, {}).blocks().size() == 1);
     CHECK(!Comparison(a, b, {true, false}).blocks().empty());
     CHECK(!Comparison(a, b, {false, true}).blocks().empty());
@@ -77,7 +78,7 @@ void optionsAreRespected() {
 }
 
 void changedWordsAreHighlighted() {
-    const Comparison c(L"return price;\n", L"return price * count;\n", {});
+    const Comparison c(u"return price;\n", u"return price * count;\n", {});
     CHECK(c.rows().size() == 1 && c.rows()[0].similar);
     const auto &marks = c.highlights(0);
     CHECK(marks[Left].empty());
@@ -85,7 +86,7 @@ void changedWordsAreHighlighted() {
 }
 
 void similarLinesArePaired() {
-    const Comparison c(L"int total = 0;\n", L"// something unrelated\nint total = 1;\n", {});
+    const Comparison c(u"int total = 0;\n", u"// something unrelated\nint total = 1;\n", {});
     CHECK(c.rows().size() == 2);
     CHECK(c.rows()[0].left == -1 && c.rows()[1].left == 0 && c.rows()[1].right == 1 && c.rows()[1].similar);
     const Stats s = c.stats();
@@ -93,31 +94,39 @@ void similarLinesArePaired() {
 }
 
 void unifiedDiffIsCorrect() {
-    const Comparison c(L"1\n2\n3\n4\n5\n6\n7\n8\n9\n", L"1\n2\n3\n4\nfive\n6\n7\n8\n9", {});
-    CHECK(c.unifiedDiff(L"a", L"b") == L"--- a\r\n+++ b\r\n@@ -2,7 +2,7 @@\r\n 2\r\n 3\r\n 4\r\n-5\r\n+five\r\n 6\r\n 7\r\n 8\r\n");
-    CHECK(Comparison(L"", L"x\n", {}).unifiedDiff(L"a", L"b") == L"--- a\r\n+++ b\r\n@@ -0,0 +1,1 @@\r\n+x\r\n");
+    const Comparison c(u"1\n2\n3\n4\n5\n6\n7\n8\n9\n", u"1\n2\n3\n4\nfive\n6\n7\n8\n9", {});
+    CHECK(c.unifiedDiff(u"a", u"b") == u"--- a\r\n+++ b\r\n@@ -2,7 +2,7 @@\r\n 2\r\n 3\r\n 4\r\n-5\r\n+five\r\n 6\r\n 7\r\n 8\r\n");
+    CHECK(Comparison(u"", u"x\n", {}).unifiedDiff(u"a", u"b") == u"--- a\r\n+++ b\r\n@@ -0,0 +1,1 @@\r\n+x\r\n");
 }
 
 void encodingsAreDetected() {
     using namespace std::string_literals;
-    CHECK(decodeText("a\nb").text == L"a\r\nb" && decodeText("a\nb").description == L"UTF-8, LF");
-    CHECK(decodeText("\xEF\xBB\xBFx").text == L"x" && decodeText("\xEF\xBB\xBFx").description == L"UTF-8 BOM, one line");
-    CHECK(decodeText("\xFF\xFEh\0i\0"s).text == L"hi");
-    CHECK(decodeText("\xFE\xFF\0h\0i"s).text == L"hi");
-    CHECK(decodeText("\xE6\x97\xA5").text == L"\x65E5");
-    CHECK(decodeText("caf\xE9").description == L"ANSI, one line");
-    CHECK(decodeText("a\r\nb\nc").description == L"UTF-8, mixed line endings");
-    CHECK(decodeText("a\0b"s).text == L"a\xFFFD" L"b");
+    CHECK(decodeText("a\nb").text == u"a\r\nb" && decodeText("a\nb").description == u"UTF-8, LF");
+    CHECK(decodeText("\xEF\xBB\xBFx").text == u"x" && decodeText("\xEF\xBB\xBFx").description == u"UTF-8 BOM, one line");
+    CHECK(decodeText("\xFF\xFEh\0i\0"s).text == u"hi");
+    CHECK(decodeText("\xFE\xFF\0h\0i"s).text == u"hi");
+    CHECK(decodeText("\xE6\x97\xA5").text == u"\x65E5");
+    CHECK(decodeText("caf\xE9").description == u"ANSI, one line");
+    CHECK(decodeText("a\r\nb\nc").description == u"UTF-8, mixed line endings");
+    CHECK(decodeText("a\0b"s).text == u"a\xFFFD" u"b");
     CHECK(decodeText("").text.empty());
+    CHECK(decodeText("\xF0\x9F\x98\x80").text == u"\xD83D\xDE00");
+    CHECK(decodeText("\x80 caf\xE9").text == u"\x20AC caf\xE9");
+    for (const char *invalid : {"\xC0\xAF", "\xE0\x80\x80", "\xED\xA0\x80", "\xF4\x90\x80\x80", "\xE6\x97", "\x80"})
+        CHECK(decodeText(invalid).description == u"ANSI, one line");
+}
+
+void charactersAreClassified() {
+    std::u16string s = u"AZ[ \xC9\x0416\x03A9\x0130 \xD801\xDC00 \xD801"; // ends with half a pair
+    toLower(s);
+    CHECK(s == u"az[ \xE9\x0436\x03C9\x0130 \xD801\xDC28 \xD801");
+    CHECK(isLetterOrDigit(u'7') && isLetterOrDigit(u'\xE9') && isLetterOrDigit(u'\x65E5'));
+    CHECK(!isLetterOrDigit(u'_') && !isLetterOrDigit(u'\x2014') && !isLetterOrDigit(u'\xD801'));
 }
 
 } // namespace
 
-#ifdef __MINGW32__
-int wmain() { // -municode expects wmain
-#else
 int main() {
-#endif
     engineMatchesBruteForce();
     engineStaysValidPastTheCostLimit();
     linesAreSplit();
@@ -126,6 +135,7 @@ int main() {
     similarLinesArePaired();
     unifiedDiffIsCorrect();
     encodingsAreDetected();
+    charactersAreClassified();
     if (failures == 0) std::puts("All tests passed");
     return failures == 0 ? 0 : 1;
 }

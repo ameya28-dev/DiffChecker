@@ -4,6 +4,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <string_view>
 #include <type_traits>
 
 struct GdiDeleter {
@@ -12,9 +13,16 @@ struct GdiDeleter {
 using UniqueFont = std::unique_ptr<std::remove_pointer_t<HFONT>, GdiDeleter>;
 using UniqueBitmap = std::unique_ptr<std::remove_pointer_t<HBITMAP>, GdiDeleter>;
 
-inline std::wstring windowText(HWND hwnd) {
-    std::wstring s(static_cast<size_t>(GetWindowTextLengthW(hwnd)), L'\0');
-    if (!s.empty()) s.resize(static_cast<size_t>(GetWindowTextW(hwnd, s.data(), static_cast<int>(s.size()) + 1)));
+// The core uses char16_t and Windows uses wchar_t. Both are UTF-16 here, so text can be passed without copying.
+static_assert(sizeof(wchar_t) == sizeof(char16_t));
+inline const wchar_t *asWide(const char16_t *s) { return reinterpret_cast<const wchar_t *>(s); }
+inline wchar_t *asWide(char16_t *s) { return reinterpret_cast<wchar_t *>(s); }
+inline const char16_t *asUtf16(const wchar_t *s) { return reinterpret_cast<const char16_t *>(s); }
+inline std::wstring toWide(std::u16string_view s) { return {s.begin(), s.end()}; }
+
+inline std::u16string windowText(HWND hwnd) {
+    std::u16string s(static_cast<size_t>(GetWindowTextLengthW(hwnd)), u'\0');
+    if (!s.empty()) s.resize(static_cast<size_t>(GetWindowTextW(hwnd, asWide(s.data()), static_cast<int>(s.size()) + 1)));
     return s;
 }
 

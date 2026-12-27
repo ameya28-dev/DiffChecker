@@ -1,23 +1,18 @@
 #include "core/comparison.hpp"
 
-#include <windows.h>
-
 #include <algorithm>
 #include <cstdint>
 
 #include "core/diff_engine.hpp"
+#include "core/unicode.hpp"
 
 namespace {
 
-bool isSpace(wchar_t c) {
-    return c == L' ' || c == L'\t' || c == 0xA0 || c == 0x3000 || c == L'\f' || c == L'\v';
+bool isSpace(char16_t c) {
+    return c == u' ' || c == u'\t' || c == 0xA0 || c == 0x3000 || c == u'\f' || c == u'\v';
 }
 
-bool isWordChar(wchar_t c) {
-    if (c == L'_') return true;
-    if (c < 0x80) return (c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z');
-    return !isSpace(c) && IsCharAlphaNumericW(c);
-}
+bool isWordChar(char16_t c) { return c == u'_' || (!isSpace(c) && isLetterOrDigit(c)); }
 
 // Gives equal strings the same id. The views passed in must outlive the interner.
 class Interner {
@@ -25,21 +20,21 @@ public:
     explicit Interner(bool ignoreWhitespace)
         : ids_(16, Hash{ignoreWhitespace}, Equal{ignoreWhitespace}) {}
 
-    int id(std::wstring_view s) { return ids_.try_emplace(s, static_cast<int>(ids_.size())).first->second; }
+    int id(std::u16string_view s) { return ids_.try_emplace(s, static_cast<int>(ids_.size())).first->second; }
 
 private:
     struct Hash {
         bool skipSpace;
-        size_t operator()(std::wstring_view s) const {
+        size_t operator()(std::u16string_view s) const {
             std::uint64_t h = 14695981039346656037ull;
-            for (wchar_t c : s)
+            for (char16_t c : s)
                 if (!skipSpace || !isSpace(c)) h = (h ^ c) * 1099511628211ull;
             return static_cast<size_t>(h ^ (h >> 32));
         }
     };
     struct Equal {
         bool skipSpace;
-        bool operator()(std::wstring_view a, std::wstring_view b) const {
+        bool operator()(std::u16string_view a, std::u16string_view b) const {
             if (!skipSpace) return a == b;
             size_t i = 0, j = 0;
             for (;;) {
@@ -50,18 +45,18 @@ private:
             }
         }
     };
-    std::unordered_map<std::wstring_view, int, Hash, Equal> ids_;
+    std::unordered_map<std::u16string_view, int, Hash, Equal> ids_;
 };
 
 // Calls f(begin, end) for each token: a word, a run of spaces, or one symbol.
-template <class F> void forEachToken(std::wstring_view s, F f) {
+template <class F> void forEachToken(std::u16string_view s, F f) {
     for (size_t begin = 0; begin < s.size();) {
         size_t end = begin + 1;
         if (isSpace(s[begin])) {
             while (end < s.size() && isSpace(s[end])) ++end;
         } else if (isWordChar(s[begin])) {
             while (end < s.size() && isWordChar(s[end])) ++end;
-        } else if (IS_HIGH_SURROGATE(s[begin]) && end < s.size()) {
+        } else if (isHighSurrogate(s[begin]) && end < s.size()) {
             ++end;
         }
         f(begin, end);
@@ -75,7 +70,7 @@ struct Fingerprint {
     std::array<std::uint16_t, 64> buckets{};
     int total = 0;
 
-    explicit Fingerprint(std::wstring_view s) {
+    explicit Fingerprint(std::u16string_view s) {
         s = s.substr(0, kMaxChars);
         forEachToken(s, [&](size_t begin, size_t end) {
             if (isSpace(s[begin])) return;
@@ -96,38 +91,43 @@ struct Fingerprint {
     }
 };
 
-int displayColumns(std::wstring_view s) {
+int displayColumns(std::u16string_view s) {
     int columns = 0;
-    for (wchar_t c : s) columns += c == L'\t' ? kTabWidth - columns % kTabWidth : 1;
+    for (char16_t c : s) columns += c == u'\t' ? kTabWidth - columns % kTabWidth : 1;
     return columns;
+}
+
+std::u16string decimal(int value) {
+    const std::string s = std::to_string(value);
+    return {s.begin(), s.end()};
 }
 
 } // namespace
 
-TextLines::TextLines(std::wstring text, bool foldCase) : text_(std::move(text)) {
+TextLines::TextLines(std::u16string text, bool foldCase) : text_(std::move(text)) {
     if (foldCase && !text_.empty()) {
         folded_ = text_;
-        CharLowerBuffW(folded_.data(), static_cast<DWORD>(folded_.size()));
+        toLower(folded_);
     }
     const int size = static_cast<int>(text_.size());
     int start = 0;
     for (int i = 0; i < size; ++i) {
-        const wchar_t c = text_[static_cast<size_t>(i)];
-        if (c != L'\n' && c != L'\r') continue;
+        const char16_t c = text_[static_cast<size_t>(i)];
+        if (c != u'\n' && c != u'\r') continue;
         lines_.push_back({start, i});
-        if (c == L'\r' && i + 1 < size && text_[static_cast<size_t>(i) + 1] == L'\n') ++i;
+        if (c == u'\r' && i + 1 < size && text_[static_cast<size_t>(i) + 1] == u'\n') ++i;
         start = i + 1;
     }
     endsWithNewline_ = start == size;
     if (!endsWithNewline_) lines_.push_back({start, size});
 }
 
-std::wstring_view TextLines::slice(const std::wstring &s, int i) const {
+std::u16string_view TextLines::slice(const std::u16string &s, int i) const {
     const Range r = lines_[static_cast<size_t>(i)];
-    return std::wstring_view(s).substr(static_cast<size_t>(r.begin), static_cast<size_t>(r.end - r.begin));
+    return std::u16string_view(s).substr(static_cast<size_t>(r.begin), static_cast<size_t>(r.end - r.begin));
 }
 
-Comparison::Comparison(std::wstring left, std::wstring right, Options options)
+Comparison::Comparison(std::u16string left, std::u16string right, Options options)
     : options_(options),
       texts_{TextLines(std::move(left), options.ignoreCase), TextLines(std::move(right), options.ignoreCase)} {
     Interner interner(options.ignoreWhitespace);
@@ -241,7 +241,7 @@ const Comparison::Highlights &Comparison::highlights(int rowIndex) const {
     std::array<std::vector<int>, 2> ids;
     std::array<std::vector<Range>, 2> tokens;
     for (int side : {Left, Right}) {
-        const std::wstring_view s = texts_[side].folded(side == Left ? row.left : row.right);
+        const std::u16string_view s = texts_[side].folded(side == Left ? row.left : row.right);
         forEachToken(s, [&](size_t begin, size_t end) {
             if (options_.ignoreWhitespace && isSpace(s[begin])) return;
             tokens[side].push_back({static_cast<int>(begin), static_cast<int>(end)});
@@ -263,13 +263,13 @@ const Comparison::Highlights &Comparison::highlights(int rowIndex) const {
     return entry->second;
 }
 
-std::wstring Comparison::unifiedDiff(std::wstring_view leftName, std::wstring_view rightName) const {
+std::u16string Comparison::unifiedDiff(std::u16string_view leftName, std::u16string_view rightName) const {
     constexpr int kContext = 3;
-    std::wstring out;
-    out.append(L"--- ").append(leftName).append(L"\r\n+++ ").append(rightName).append(L"\r\n");
+    std::u16string out;
+    out.append(u"--- ").append(leftName).append(u"\r\n+++ ").append(rightName).append(u"\r\n");
 
     const auto range = [](int before, int count) {
-        return std::to_wstring(count > 0 ? before + 1 : before) + L"," + std::to_wstring(count);
+        return decimal(count > 0 ? before + 1 : before) + u"," + decimal(count);
     };
     int leftSeen = 0, rightSeen = 0; // lines before `position`
     int position = 0;
@@ -289,16 +289,16 @@ std::wstring Comparison::unifiedDiff(std::wstring_view leftName, std::wstring_vi
         countTo(begin, leftSeen, rightSeen);
         int leftCount = 0, rightCount = 0;
         countTo(end, leftCount, rightCount);
-        out += L"@@ -" + range(leftSeen, leftCount) + L" +" + range(rightSeen, rightCount) + L" @@\r\n";
+        out += u"@@ -" + range(leftSeen, leftCount) + u" +" + range(rightSeen, rightCount) + u" @@\r\n";
 
         for (int k = begin; k < end; ++k) {
             const InlineRow &r = inlineRows_[static_cast<size_t>(k)];
             const Side side = r.kind == InlineKind::Added ? Right : Left;
             const int line = side == Right ? r.right : r.left;
-            out += r.kind == InlineKind::Equal ? L' ' : side == Right ? L'+' : L'-';
-            out.append(texts_[side].line(line)).append(L"\r\n");
+            out += r.kind == InlineKind::Equal ? u' ' : side == Right ? u'+' : u'-';
+            out.append(texts_[side].line(line)).append(u"\r\n");
             if (line == texts_[side].count() - 1 && !texts_[side].endsWithNewline())
-                out += L"\\ No newline at end of file\r\n";
+                out += u"\\ No newline at end of file\r\n";
         }
         leftSeen += leftCount;
         rightSeen += rightCount;

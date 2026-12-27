@@ -9,14 +9,31 @@
       "binaryDir": "${sourceDir}/out/build/${presetName}",
       "architecture": "x64",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "unix-debug",
+      "displayName": "Linux or macOS, Debug",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" },
+      "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "unix-release",
+      "inherits": "unix-debug",
+      "displayName": "Linux or macOS, Release",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     }
   ],
   "buildPresets": [
     { "name": "x64-debug", "configurePreset": "x64", "configuration": "Debug" },
-    { "name": "x64-release", "configurePreset": "x64", "configuration": "Release" }
+    { "name": "x64-release", "configurePreset": "x64", "configuration": "Release" },
+    { "name": "unix-debug", "configurePreset": "unix-debug" },
+    { "name": "unix-release", "configurePreset": "unix-release" }
   ],
   "testPresets": [
     { "name": "x64-debug", "configurePreset": "x64", "configuration": "Debug", "output": { "outputOnFailure": true } },
-    { "name": "x64-release", "configurePreset": "x64", "configuration": "Release", "output": { "outputOnFailure": true } }
+    { "name": "x64-release", "configurePreset": "x64", "configuration": "Release", "output": { "outputOnFailure": true } },
+    { "name": "unix-debug", "configurePreset": "unix-debug", "output": { "outputOnFailure": true } },
+    { "name": "unix-release", "configurePreset": "unix-release", "output": { "outputOnFailure": true } }
   ]
 }

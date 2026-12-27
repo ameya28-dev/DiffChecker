@@ -23,18 +23,18 @@ struct Range { // half-open: [begin, end)
 class TextLines {
 public:
     TextLines() = default;
-    TextLines(std::wstring text, bool foldCase);
+    TextLines(std::u16string text, bool foldCase);
 
     int count() const { return static_cast<int>(lines_.size()); }
-    std::wstring_view line(int i) const { return slice(text_, i); }
-    std::wstring_view folded(int i) const { return slice(folded_.empty() ? text_ : folded_, i); }
+    std::u16string_view line(int i) const { return slice(text_, i); }
+    std::u16string_view folded(int i) const { return slice(folded_.empty() ? text_ : folded_, i); }
     bool endsWithNewline() const { return endsWithNewline_; } // also true for empty text
 
 private:
-    std::wstring_view slice(const std::wstring &s, int i) const;
+    std::u16string_view slice(const std::u16string &s, int i) const;
 
-    std::wstring text_;
-    std::wstring folded_; // empty when case matters
+    std::u16string text_;
+    std::u16string folded_; // empty when case matters
     std::vector<Range> lines_;
     bool endsWithNewline_ = true;
 };
@@ -70,7 +70,7 @@ public:
     using Highlights = std::array<std::vector<Range>, 2>;
 
     Comparison() = default;
-    Comparison(std::wstring left, std::wstring right, Options options);
+    Comparison(std::u16string left, std::u16string right, Options options);
 
     const TextLines &text(Side side) const { return texts_[side]; }
     const std::vector<Row> &rows() const { return rows_; }
@@ -83,7 +83,7 @@ public:
     // Changed character ranges within a row. Computed on first use, then cached.
     const Highlights &highlights(int row) const;
 
-    std::wstring unifiedDiff(std::wstring_view leftName, std::wstring_view rightName) const;
+    std::u16string unifiedDiff(std::u16string_view leftName, std::u16string_view rightName) const;
 
 private:
     void addBlock(Range left, Range right);

@@ -326,7 +326,7 @@ void DiffView::drawNumber(HDC dc, int x, int y, int line) {
 }
 
 // Draws the part of a line that is on screen, so very long lines stay fast.
-void DiffView::drawText(HDC dc, int x, int y, int right, std::wstring_view s, const std::vector<Range> &marks,
+void DiffView::drawText(HDC dc, int x, int y, int right, std::u16string_view s, const std::vector<Range> &marks,
                         COLORREF markColor) {
     if (right <= x) return;
     const size_t needed = static_cast<size_t>((right - x) / std::max(1, charWidth_ / 2) + 8);
@@ -334,10 +334,10 @@ void DiffView::drawText(HDC dc, int x, int y, int right, std::wstring_view s, co
     sources_.clear(); // for each drawn character, its index in s
     int column = 0;
     for (size_t i = 0; i < s.size() && chars_.size() < needed; ++i) {
-        const int width = s[i] == L'\t' ? kTabWidth - column % kTabWidth : 1;
+        const int width = s[i] == u'\t' ? kTabWidth - column % kTabWidth : 1;
         for (int k = 0; k < width; ++k, ++column) {
             if (column < column_) continue;
-            chars_ += s[i] < L' ' ? L' ' : s[i];
+            chars_ += s[i] < u' ' ? L' ' : static_cast<wchar_t>(s[i]);
             sources_.push_back(static_cast<int>(i));
         }
     }

@@ -41,7 +41,7 @@ private:
     void showDiff();
     void showEditors();
     void refreshDiff(); // compares again if the diff is showing
-    void setEditText(Side side, const std::wstring &text);
+    void setEditText(Side side, const std::u16string &text);
     bool loadFile(Side side, const std::wstring &path);
     void chooseFile(Side side);
     void swapSides();
