@@ -16,21 +16,35 @@ else()
   target_compile_options(project_options INTERFACE -Wall -Wextra)
 endif()
 
+# Syntax highlighting for many languages. See third_party/lexilla/README.md.
+file(GLOB lexilla_sources CONFIGURE_DEPENDS third_party/lexilla/lexers/*.cxx third_party/lexilla/lexlib/*.cxx)
+add_library(lexilla STATIC ${lexilla_sources})
+set(lexilla_include third_party/lexilla/include third_party/lexilla/lexlib)
+target_include_directories(lexilla PRIVATE ${lexilla_include})
+target_include_directories(lexilla SYSTEM INTERFACE ${lexilla_include})
+target_compile_options(lexilla PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W0,-w>)
+if(MSVC)
+  target_compile_options(lexilla PRIVATE /utf-8 /MP)
+endif()
+
 # Comparison logic. No UI or operating system calls, so it builds and is tested on every platform.
 add_library(diffcore STATIC
   src/core/comparison.cpp src/core/comparison.hpp
   src/core/diff_engine.cpp src/core/diff_engine.hpp
+  src/core/highlighter.cpp src/core/highlighter.hpp
+  src/core/languages.cpp src/core/languages.hpp
   src/core/text_decoding.cpp src/core/text_decoding.hpp
   src/core/unicode.cpp src/core/unicode.hpp src/core/unicode_tables.hpp)
 # Project headers are included relative to src/, wherever the including file is.
 target_include_directories(diffcore PUBLIC src)
-target_link_libraries(diffcore PUBLIC project_options)
+target_link_libraries(diffcore PUBLIC project_options PRIVATE lexilla)
 
 # What the app does on every platform, apart from its windows. No operating system calls here either.
 add_library(diffapp STATIC
   src/app/canvas.hpp
   src/app/diff_viewer.cpp src/app/diff_viewer.hpp
-  src/app/documents.cpp src/app/documents.hpp)
+  src/app/documents.cpp src/app/documents.hpp
+  src/app/editor_colors.cpp src/app/editor_colors.hpp)
 target_link_libraries(diffapp PUBLIC diffcore)
 
 # The app. macOS has no UI yet, so only the shared code and its tests are built there.
@@ -41,6 +55,7 @@ if(WIN32)
     src/platform/win32/diff_view.cpp src/platform/win32/diff_view.hpp
     src/platform/win32/file_reader.cpp src/platform/win32/file_reader.hpp
     src/platform/win32/main_window.cpp src/platform/win32/main_window.hpp
+    src/platform/win32/text_editor.cpp src/platform/win32/text_editor.hpp
     src/platform/win32/win32_util.hpp
     src/platform/win32/windows_api.hpp
     res/app.rc)
@@ -62,9 +77,11 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(DiffChecker
       main.cpp
       src/platform/linux/application.cpp src/platform/linux/application.hpp
+      src/platform/linux/choice_button.cpp src/platform/linux/choice_button.hpp
       src/platform/linux/diff_view.cpp src/platform/linux/diff_view.hpp
       src/platform/linux/gtk_util.hpp
       src/platform/linux/main_window.cpp src/platform/linux/main_window.hpp
+      src/platform/linux/text_editor.cpp src/platform/linux/text_editor.hpp
       src/platform/unix/file_reader.cpp src/platform/unix/file_reader.hpp)
     target_link_libraries(DiffChecker PRIVATE diffapp PkgConfig::GTK4)
   else()
@@ -78,7 +95,7 @@ endif()
 include(CheckIPOSupported)
 check_ipo_supported(RESULT ipo_supported OUTPUT ipo_output LANGUAGES CXX)
 if(ipo_supported AND MSVC)
-  set_target_properties(diffcore diffapp DiffChecker PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+  set_target_properties(lexilla diffcore diffapp DiffChecker PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
 endif()
 
 include(CTest)
@@ -120,16 +137,18 @@ if(CLANG_TIDY)
   execute_process(COMMAND ${CLANG_TIDY} --version OUTPUT_VARIABLE clang_tidy_version)
   string(REGEX MATCH "version ([0-9]+)" clang_tidy_version "${clang_tidy_version}")
   if(CMAKE_MATCH_1 GREATER_EQUAL 22)
-    set(tidy_sources src/app/diff_viewer.cpp src/app/documents.cpp src/core/comparison.cpp src/core/diff_engine.cpp
-      src/core/text_decoding.cpp src/core/unicode.cpp tests/diffapp_tests.cpp tests/diffcore_tests.cpp)
-    set(tidy_flags -std=c++20 -Isrc -Itests)
+    set(tidy_sources src/app/diff_viewer.cpp src/app/documents.cpp src/app/editor_colors.cpp src/core/comparison.cpp
+      src/core/diff_engine.cpp src/core/highlighter.cpp src/core/languages.cpp src/core/text_decoding.cpp
+      src/core/unicode.cpp tests/diffapp_tests.cpp tests/diffcore_tests.cpp)
+    set(tidy_flags -std=c++20 -Isrc -Itests -isystem third_party/lexilla/include -isystem third_party/lexilla/lexlib)
     if(WIN32)
       list(APPEND tidy_sources main.cpp src/platform/win32/diff_view.cpp src/platform/win32/file_reader.cpp
-        src/platform/win32/main_window.cpp)
+        src/platform/win32/main_window.cpp src/platform/win32/text_editor.cpp)
       list(APPEND tidy_flags -DUNICODE -D_UNICODE -DNOMINMAX -DWIN32_LEAN_AND_MEAN -D_WIN32_WINNT=0x0A00)
     elseif(GTK4_FOUND)
-      list(APPEND tidy_sources main.cpp src/platform/linux/application.cpp src/platform/linux/diff_view.cpp
-        src/platform/linux/main_window.cpp src/platform/unix/file_reader.cpp)
+      list(APPEND tidy_sources main.cpp src/platform/linux/application.cpp src/platform/linux/choice_button.cpp
+        src/platform/linux/diff_view.cpp src/platform/linux/main_window.cpp src/platform/linux/text_editor.cpp
+        src/platform/unix/file_reader.cpp)
       list(APPEND tidy_flags ${GTK4_CFLAGS})
     endif()
     # One target per file, so that --parallel checks them at the same time.

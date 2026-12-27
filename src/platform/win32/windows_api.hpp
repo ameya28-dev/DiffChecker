@@ -8,6 +8,9 @@
 #include <shellapi.h>
 #include <commctrl.h>
 #include <commdlg.h>
+#include <ole2.h>
+#include <richedit.h>
+#include <tom.h>
 // clang-format on
 
 #endif // DIFFCHECKER_PLATFORM_WIN32_WINDOWS_API_HPP

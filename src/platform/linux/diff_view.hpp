@@ -1,6 +1,7 @@
 #ifndef DIFFCHECKER_PLATFORM_LINUX_DIFF_VIEW_HPP
 #define DIFFCHECKER_PLATFORM_LINUX_DIFF_VIEW_HPP
 
+#include <array>
 #include <functional>
 #include <gtk/gtk.h>
 
@@ -25,6 +26,7 @@ public:
     }
 
     void setComparison(Comparison comparison);
+    void setLanguages(const std::array<const Language*, 2>& languages);
     void setInline(bool on);
     void goToBlock(int index);
     void focus();

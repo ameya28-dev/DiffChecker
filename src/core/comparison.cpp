@@ -137,22 +137,28 @@ TextLines::TextLines(std::u16string text, const bool foldCase) : text_(std::move
         toLower(folded_);
     }
     const int size = static_cast<int>(text_.size());
-    int start      = 0;
+    int begin      = 0;
     for (int i = 0; i < size; ++i) {
         const char16_t c = text_[static_cast<size_t>(i)];
         if (c != u'\n' && c != u'\r') {
             continue;
         }
-        lines_.push_back({start, i});
+        lines_.push_back({begin, i});
         if (c == u'\r' && i + 1 < size && text_[static_cast<size_t>(i) + 1] == u'\n') {
             ++i;
         }
-        start = i + 1;
+        begin = i + 1;
     }
-    endsWithNewline_ = start == size;
+    endsWithNewline_ = begin == size;
     if (!endsWithNewline_) {
-        lines_.push_back({start, size});
+        lines_.push_back({begin, size});
     }
+}
+
+int TextLines::lineAt(const int position) const {
+    const auto after = std::upper_bound(
+        lines_.begin(), lines_.end(), position, [](const int p, const Range& line) { return p < line.begin; });
+    return std::max(0, static_cast<int>(after - lines_.begin()) - 1);
 }
 
 std::u16string_view TextLines::slice(const std::u16string& s, const int i) const {

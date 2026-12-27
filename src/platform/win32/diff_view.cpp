@@ -101,6 +101,11 @@ void DiffView::setComparison(Comparison comparison) {
     blockChanged();
 }
 
+void DiffView::setLanguages(const std::array<const Language*, 2>& languages) {
+    viewer_.setLanguages(languages);
+    refresh();
+}
+
 void DiffView::setInline(const bool on) {
     if (on == viewer_.isInline()) {
         return;

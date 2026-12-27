@@ -14,6 +14,9 @@ namespace {
 
     constexpr wchar_t kTitle[] = L"Diff Checker";
 
+    constexpr UINT_PTR kRecolorTimer = 1;
+    constexpr UINT kRecolorDelay     = 150; // milliseconds after the last change
+
     enum ControlId {
         IdToggle = 100,
         IdSideBySide,
@@ -31,7 +34,8 @@ namespace {
         IdView,
         IdSelectAll,
         IdLabel,
-        IdStatus
+        IdStatus,
+        IdLanguage
     };
 
     struct ToolbarItem {
@@ -51,24 +55,6 @@ namespace {
         {IdSwap, 56, 14, BS_PUSHBUTTON | WS_GROUP, L"S&wap"},
         {IdCopy, 76, 4, BS_PUSHBUTTON | WS_GROUP, L"Copy &diff"},
     };
-
-    // Pasted text can use bare LF line breaks, which an edit control may show as one long line.
-    LRESULT CALLBACK editProc(
-        const HWND hwnd, const UINT message, const WPARAM w, const LPARAM l, UINT_PTR, DWORD_PTR) {
-        if (message == WM_PASTE && IsClipboardFormatAvailable(CF_UNICODETEXT) && OpenClipboard(hwnd)) {
-            std::u16string text;
-            if (const HANDLE data = GetClipboardData(CF_UNICODETEXT)) {
-                if (const auto* chars = static_cast<const wchar_t*>(GlobalLock(data))) {
-                    text = withLineBreaks(asUtf16(chars), LineBreak::CrLf);
-                    GlobalUnlock(data);
-                }
-            }
-            CloseClipboard();
-            SendMessageW(hwnd, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(text.c_str()));
-            return 0;
-        }
-        return DefSubclassProc(hwnd, message, w, l);
-    }
 
     bool copyToClipboard(const HWND owner, const std::u16string& text) {
         const size_t bytes = (text.size() + 1) * sizeof(char16_t);
@@ -160,8 +146,7 @@ int MainWindow::run() const {
 LRESULT MainWindow::handle(const UINT message, WPARAM w, const LPARAM l) {
     switch (message) {
     case WM_CREATE:
-        onCreate();
-        return 0;
+        return onCreate() ? 0 : -1;
     case WM_SIZE:
         if (w != SIZE_MINIMIZED) {
             layout();
@@ -181,13 +166,16 @@ LRESULT MainWindow::handle(const UINT message, WPARAM w, const LPARAM l) {
             return 0;
         }
     case WM_SETFOCUS:
-        SetFocus(showingDiff_ ? view_.hwnd() : panes_[Left].edit);
+        SetFocus(showingDiff_ ? view_.hwnd() : panes_[Left].editor.hwnd());
         return 0;
     case WM_MOUSEWHEEL:
         if (showingDiff_) {
             return SendMessageW(view_.hwnd(), message, w, l);
         }
         break;
+    case WM_TIMER:
+        recolorEditors();
+        return 0;
     case WM_DROPFILES:
         onDrop(reinterpret_cast<HDROP>(w));
         return 0;
@@ -208,7 +196,7 @@ HWND MainWindow::control(const wchar_t* const className, const wchar_t* const te
         reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), instance_, nullptr);
 }
 
-void MainWindow::onCreate() {
+bool MainWindow::onCreate() {
     dpi_ = static_cast<int>(GetDpiForWindow(hwnd_));
     for (const ToolbarItem& item : kToolbar) {
         control(L"BUTTON", item.text, WS_TABSTOP | item.style, item.id);
@@ -221,22 +209,25 @@ void MainWindow::onCreate() {
         panes_[side].open         = control(L"BUTTON", text, WS_TABSTOP | WS_GROUP, id);
         panes_[side].label        = control(L"STATIC", L"", SS_NOPREFIX | SS_PATHELLIPSIS, IdLabel);
     }
-    constexpr DWORD kEditStyle = WS_TABSTOP | WS_BORDER | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_WANTRETURN
-                               | ES_AUTOVSCROLL | ES_AUTOHSCROLL | ES_NOHIDESEL;
     for (const Side side : {Left, Right}) {
-        const HWND edit   = control(L"EDIT", L"", kEditStyle, IdEditLeft + static_cast<int>(side));
-        panes_[side].edit = edit;
-        SendMessageW(edit, EM_SETLIMITTEXT, 0x7FFFFFFE, 0);
-        SetWindowSubclass(edit, editProc, 1, 0);
+        if (!panes_[side].editor.create(hwnd_, IdEditLeft + static_cast<int>(side), instance_)) {
+            return false;
+        }
         updateLabel(side);
     }
     view_.create(hwnd_, IdView, instance_);
     view_.onBlockChanged = [this] { updateStatus(); };
     status_              = control(L"STATIC", L"", SS_NOPREFIX | SS_ENDELLIPSIS, IdStatus);
+    language_            = control(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP | WS_GROUP, IdLanguage);
+    for (const std::u16string& choice : Documents::languageChoices()) {
+        SendMessageW(language_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(choice.c_str()));
+    }
+    SendMessageW(language_, CB_SETCURSEL, 0, 0);
 
     updateFonts();
     DragAcceptFiles(hwnd_, TRUE);
     showEditors();
+    return true;
 }
 
 void MainWindow::updateFonts() {
@@ -255,9 +246,10 @@ void MainWindow::updateFonts() {
     for (const Pane& pane : panes_) {
         apply(pane.open, ui);
         apply(pane.label, ui);
-        apply(pane.edit, mono);
+        pane.editor.setFont(mono.get(), dpi_);
     }
     apply(status_, ui);
+    apply(language_, ui);
     view_.setFont(mono.get(), dpi_);
     uiFont_   = std::move(ui); // the old fonts are only freed once nothing uses them
     monoFont_ = std::move(mono);
@@ -266,7 +258,7 @@ void MainWindow::updateFonts() {
 void MainWindow::layout() {
     RECT client;
     GetClientRect(hwnd_, &client);
-    const int margin = scale(8), rowHeight = scale(26), statusHeight = scale(24);
+    const int margin = scale(8), rowHeight = scale(26), statusHeight = scale(32);
     const int fileRow = margin + rowHeight + scale(8), content = fileRow + rowHeight + scale(6);
     const int width = client.right, half = width / 2;
     const int contentHeight = std::max(0, static_cast<int>(client.bottom) - content - statusHeight);
@@ -286,11 +278,14 @@ void MainWindow::layout() {
         MoveWindow(
             pane.label, labelLeft, fileRow + scale(5), std::max(0, right - labelLeft), rowHeight - scale(6), TRUE);
         const int editLeft = side == Left ? 0 : half + scale(2), editRight = side == Left ? half - scale(2) : width;
-        MoveWindow(pane.edit, editLeft, content, editRight - editLeft, contentHeight, TRUE);
+        MoveWindow(pane.editor.hwnd(), editLeft, content, editRight - editLeft, contentHeight, TRUE);
     }
     MoveWindow(view_.hwnd(), 0, content, width, contentHeight, TRUE);
-    MoveWindow(status_, margin, client.bottom - statusHeight + scale(4), std::max(0, width - 2 * margin),
-        statusHeight - scale(4), TRUE);
+    const int languageLeft = width - margin - scale(150), bottomRow = client.bottom - statusHeight;
+    MoveWindow(
+        status_, margin, bottomRow + scale(8), std::max(0, languageLeft - 2 * margin), statusHeight - scale(8), TRUE);
+    // For a drop-down list, the height includes the list.
+    MoveWindow(language_, languageLeft, bottomRow + scale(4), scale(150), scale(400), TRUE);
     InvalidateRect(hwnd_, nullptr, TRUE);
 }
 
@@ -304,7 +299,9 @@ void MainWindow::onCommand(const int id, const int notification) {
         }
         break;
     case IDCANCEL: // Esc
-        if (showingDiff_) {
+        if (SendMessageW(language_, CB_GETDROPPEDSTATE, 0, 0)) {
+            SendMessageW(language_, WM_KEYDOWN, VK_ESCAPE, 0); // closes the list without choosing
+        } else if (showingDiff_) {
             showEditors();
         }
         break;
@@ -340,16 +337,23 @@ void MainWindow::onCommand(const int id, const int notification) {
     case IdOpenRight:
         chooseFile(Right);
         break;
+    case IdLanguage:
+        if (notification == CBN_SELCHANGE) {
+            onLanguageChosen();
+        } else if (notification == CBN_CLOSEUP && showingDiff_) {
+            SetFocus(view_.hwnd()); // so that the arrow keys and the wheel scroll again
+        }
+        break;
     case IdSelectAll:
         for (const Pane& pane : panes_) {
-            if (GetFocus() == pane.edit) {
-                SendMessageW(pane.edit, EM_SETSEL, 0, -1);
+            if (GetFocus() == pane.editor.hwnd()) {
+                pane.editor.selectAll();
             }
         }
         break;
     case IdEditLeft:
     case IdEditRight:
-        if (notification == EN_CHANGE && !settingText_) {
+        if (notification == EN_CHANGE) {
             onEdited(static_cast<Side>(id - IdEditLeft));
         }
         break;
@@ -359,7 +363,10 @@ void MainWindow::onCommand(const int id, const int notification) {
 }
 
 void MainWindow::onEdited(const Side side) {
-    if (documents_.hasFile(side) && documents_.edited(side, GetWindowTextLengthW(panes_[side].edit) == 0)) {
+    panes_[side].editor.textChanged();
+    panes_[side].recolored = false;
+    SetTimer(hwnd_, kRecolorTimer, kRecolorDelay, nullptr); // starts again with every key, so typing stays fast
+    if (documents_.hasFile(side) && documents_.edited(side, panes_[side].editor.isEmpty())) {
         updateLabel(side);
     }
 }
@@ -392,12 +399,13 @@ void MainWindow::onDrop(const HDROP drop) {
 
 void MainWindow::showDiff() {
     const HCURSOR oldCursor = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
-    Comparison comparison(windowText(panes_[Left].edit), windowText(panes_[Right].edit), options_);
+    Comparison comparison(panes_[Left].editor.text(), panes_[Right].editor.text(), options_);
     showingDiff_              = true;
     const BOOL hasDifferences = !comparison.blocks().empty();
     view_.setComparison(std::move(comparison));
+    applyLanguages();
     for (const Pane& pane : panes_) {
-        ShowWindow(pane.edit, SW_HIDE);
+        ShowWindow(pane.editor.hwnd(), SW_HIDE);
     }
     ShowWindow(view_.hwnd(), SW_SHOW);
     SetDlgItemTextW(hwnd_, IdToggle, L"&Edit text (Esc)");
@@ -411,15 +419,15 @@ void MainWindow::showDiff() {
 void MainWindow::showEditors() {
     showingDiff_ = false;
     for (const Pane& pane : panes_) {
-        ShowWindow(pane.edit, SW_SHOW);
+        ShowWindow(pane.editor.hwnd(), SW_SHOW);
     }
     ShowWindow(view_.hwnd(), SW_HIDE);
     SetDlgItemTextW(hwnd_, IdToggle, L"&Compare (F5)");
-    SetFocus(panes_[Left].edit);
+    SetFocus(panes_[Left].editor.hwnd());
     for (const int id : {IdPrevious, IdNext, IdCopy}) {
         EnableWindow(GetDlgItem(hwnd_, id), FALSE);
     }
-    updateStatus();
+    recolorEditors();
 }
 
 void MainWindow::refreshDiff() {
@@ -429,9 +437,27 @@ void MainWindow::refreshDiff() {
 }
 
 void MainWindow::setEditText(const Side side, const std::u16string& text) {
-    settingText_ = true;
-    SetWindowTextW(panes_[side].edit, asWide(text.c_str()));
-    settingText_ = false;
+    panes_[side].editor.setText(text);
+    panes_[side].recolored = false;
+}
+
+// Colours the panes for their current text and language.
+void MainWindow::recolorEditors() {
+    KillTimer(hwnd_, kRecolorTimer);
+    if (showingDiff_) {
+        return; // showEditors does this later
+    }
+    for (const Side side : {Left, Right}) {
+        if (!panes_[side].recolored) {
+            editorColors_.setText(side, panes_[side].editor.textForColors());
+            panes_[side].recolored = true;
+        }
+    }
+    editorColors_.update(documents_);
+    for (const Side side : {Left, Right}) {
+        panes_[side].editor.setColors(editorColors_, side);
+    }
+    updateStatus();
 }
 
 bool MainWindow::loadFile(const Side side, const std::wstring& path) {
@@ -444,6 +470,7 @@ bool MainWindow::loadFile(const Side side, const std::wstring& path) {
     setEditText(side, file->text);
     documents_.loaded(side, asUtf16(path.c_str()), std::move(file->description));
     updateLabel(side);
+    recolorEditors();
     return true;
 }
 
@@ -466,13 +493,29 @@ void MainWindow::chooseFile(const Side side) {
     }
 }
 
+void MainWindow::onLanguageChosen() {
+    documents_.chooseLanguage(static_cast<int>(SendMessageW(language_, CB_GETCURSEL, 0, 0)));
+    if (showingDiff_) {
+        applyLanguages();
+        updateStatus();
+    } else {
+        recolorEditors();
+    }
+}
+
+void MainWindow::applyLanguages() {
+    const Comparison& comparison = view_.viewer().comparison();
+    view_.setLanguages(documents_.languages(comparison.text(Left), comparison.text(Right)));
+}
+
 void MainWindow::swapSides() {
-    const std::u16string left = windowText(panes_[Left].edit), right = windowText(panes_[Right].edit);
+    const std::u16string left = panes_[Left].editor.text(), right = panes_[Right].editor.text();
     setEditText(Left, right);
     setEditText(Right, left);
     documents_.swapSides();
     updateLabel(Left);
     updateLabel(Right);
+    recolorEditors();
     refreshDiff();
 }
 
@@ -490,8 +533,12 @@ void MainWindow::updateLabel(const Side side) const {
 }
 
 void MainWindow::updateStatus() {
-    const DiffViewer& viewer = view_.viewer();
+    const Comparison& comparison = view_.viewer().comparison();
+    const auto language          = [&](const auto& texts) {
+        return documents_.foundLanguage(texts.text(Left), texts.text(Right));
+    };
     const std::u16string text =
-        showingDiff_ ? comparisonStatus(viewer.comparison(), viewer.currentBlock(), options_) : kEditingStatus;
+        showingDiff_ ? comparisonStatus(comparison, view_.viewer().currentBlock(), options_, language(comparison))
+                     : editingStatus(language(editorColors_));
     SetWindowTextW(status_, asWide(text.c_str()));
 }

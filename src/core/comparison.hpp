@@ -39,6 +39,13 @@ public:
         return slice(folded_.empty() ? text_ : folded_, i);
     }
 
+    // Where a line begins in the text.
+    int start(const int i) const {
+        return lines_[static_cast<size_t>(i)].begin;
+    }
+
+    int lineAt(int position) const; // the text must not be empty
+
     // Also true for empty text.
     bool endsWithNewline() const {
         return endsWithNewline_;

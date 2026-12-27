@@ -25,11 +25,38 @@ namespace {
 
 } // namespace
 
+Color textColor(const TextStyle style) {
+    switch (style) {
+    case TextStyle::Comment:
+        return {75, 82, 90};
+    case TextStyle::Keyword:
+        return {0, 51, 179};
+    case TextStyle::Name:
+        return {0, 79, 92};
+    case TextStyle::String:
+        return {128, 40, 10};
+    case TextStyle::Number:
+        return {96, 38, 160};
+    case TextStyle::Directive:
+        return {130, 0, 110};
+    case TextStyle::Plain:
+        break;
+    }
+    return kText;
+}
+
 void DiffViewer::setComparison(Comparison newComparison) {
-    comparison_ = std::move(newComparison);
-    current_    = -1;
+    comparison_   = std::move(newComparison);
+    highlighters_ = {};
+    current_      = -1;
     scrollTo(0, 0);
     goToBlock(0);
+}
+
+void DiffViewer::setLanguages(const std::array<const Language*, 2>& languages) {
+    for (const Side side : {Left, Right}) {
+        highlighters_[side] = Highlighter(comparison_.text(side), *languages[side]);
+    }
 }
 
 void DiffViewer::setInline(const bool on) {
@@ -211,8 +238,7 @@ void DiffViewer::paintSideBySideRow(Canvas& canvas, const int index, const int y
             canvas.fill({x, y, x + gutter - charWidth_ / 2, bottom}, kGutter);
         }
         drawNumber(canvas, x + charWidth_ / 2 + scale(1), y, line);
-        drawLine(canvas, {x + gutter, y, right, bottom}, comparison_.text(side).line(line), marks[side],
-            added ? kAddedWord : kRemovedWord);
+        drawLine(canvas, {x + gutter, y, right, bottom}, side, line, marks[side], added ? kAddedWord : kRemovedWord);
     }
 }
 
@@ -235,8 +261,8 @@ void DiffViewer::paintInlineRow(Canvas& canvas, const int index, const int y, co
     if (row.right >= 0) {
         drawNumber(canvas, numberLeft + numberWidth, y, row.right);
     }
-    drawLine(canvas, {textLeft, y, width, bottom}, comparison_.text(side).line(added ? row.right : row.left),
-        marks[side], added ? kAddedWord : kRemovedWord);
+    drawLine(canvas, {textLeft, y, width, bottom}, side, added ? row.right : row.left, marks[side],
+        added ? kAddedWord : kRemovedWord);
 }
 
 // Overview of the whole comparison: every change, plus the part now on screen.
@@ -278,12 +304,13 @@ void DiffViewer::drawNumber(Canvas& canvas, const int x, const int y, const int 
 }
 
 // Draws the part of a line that is on screen, so very long lines stay fast.
-void DiffViewer::drawLine(Canvas& canvas, const Rect& area, const std::u16string_view s,
+void DiffViewer::drawLine(Canvas& canvas, const Rect& area, const Side side, const int line,
     const std::vector<Range>& marks, const Color markColor) {
     if (area.right <= area.left) {
         return;
     }
-    const auto needed = static_cast<size_t>((area.right - area.left) / std::max(1, charWidth_ / 2) + 8);
+    const std::u16string_view s = comparison_.text(side).line(line);
+    const auto needed           = static_cast<size_t>((area.right - area.left) / std::max(1, charWidth_ / 2) + 8);
     chars_.clear();
     sources_.clear(); // for each drawn character, its index in s
     int position = 0; // in columns, from the start of the line
@@ -300,7 +327,8 @@ void DiffViewer::drawLine(Canvas& canvas, const Rect& area, const std::u16string
     if (chars_.empty()) {
         return;
     }
-    if (!marks.empty()) {
+    highlighters_[side].styleLine(line, static_cast<size_t>(sources_.back()) + 1, styles_);
+    if (!marks.empty() || !styles_.empty()) {
         extents_.resize(chars_.size());
         canvas.measure(chars_, extents_);
     }
@@ -316,5 +344,31 @@ void DiffViewer::drawLine(Canvas& canvas, const Rect& area, const std::u16string
             canvas.fill({from, area.top, to, area.bottom}, markColor);
         }
     }
-    canvas.text(area.left, area.top, chars_, kText, area);
+    drawText(canvas, area);
+}
+
+// Draws chars_, with one call for each run of characters in the same style. Spaces fit in any run.
+void DiffViewer::drawText(Canvas& canvas, const Rect& area) const {
+    if (styles_.empty()) {
+        canvas.text(area.left, area.top, chars_, kText, area);
+        return;
+    }
+    const auto styleAt = [&](const size_t i) { return styles_[static_cast<size_t>(sources_[i])]; };
+    for (size_t begin = 0; begin < chars_.size();) {
+        if (chars_[begin] == u' ') {
+            ++begin;
+            continue;
+        }
+        const TextStyle style = styleAt(begin);
+        size_t end            = begin + 1;
+        while (end < chars_.size() && (chars_[end] == u' ' || styleAt(end) == style)) {
+            ++end;
+        }
+        const int x = area.left + (begin > 0 ? extents_[begin - 1] : 0);
+        if (x >= area.right) {
+            return;
+        }
+        canvas.text(x, area.top, std::u16string_view(chars_).substr(begin, end - begin), textColor(style), area);
+        begin = end;
+    }
 }

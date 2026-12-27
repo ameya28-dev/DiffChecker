@@ -1,5 +1,7 @@
 #include "platform/linux/main_window.hpp"
 
+#include <algorithm>
+#include <iterator>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -49,6 +51,8 @@ namespace {
         gtk_widget_set_margin_bottom(widget, vertical);
     }
 
+    constexpr guint kRecolorDelay = 150; // milliseconds after the last change
+
     struct FileRequest { // which side an open file dialog is for
         MainWindow* window;
         Side side;
@@ -75,6 +79,12 @@ MainWindow::MainWindow(GtkApplication* const application) : window_(gtk_applicat
     GtkWidget* const bottomRow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
     setMargins(bottomRow, 8, 4);
     gtk_box_append(GTK_BOX(bottomRow), status_);
+    std::vector<std::string> languages;
+    std::ranges::transform(Documents::languageChoices(), std::back_inserter(languages), toUtf8);
+    GtkWidget* const language = language_.create(GTK_WINDOW(window_), languages);
+    gtk_widget_set_tooltip_text(language, "Language, for colouring the text");
+    language_.onChosen = [this](const int choice) { onLanguageChosen(choice); };
+    gtk_box_append(GTK_BOX(bottomRow), language);
     gtk_box_append(GTK_BOX(bottomRow), newCheckBox("Ignore w_hitespace", "win.ignore-whitespace"));
     gtk_box_append(GTK_BOX(bottomRow), newCheckBox("Ignore c_ase", "win.ignore-case"));
 
@@ -99,6 +109,12 @@ MainWindow::MainWindow(GtkApplication* const application) : window_(gtk_applicat
     updateLabel(Right);
     showEditors();
     gtk_window_present(GTK_WINDOW(window_));
+}
+
+MainWindow::~MainWindow() {
+    if (recolorTimer_ != 0) {
+        g_source_remove(recolorTimer_);
+    }
 }
 
 void MainWindow::addActions(GtkApplication* const application) {
@@ -227,21 +243,8 @@ GtkWidget* MainWindow::createEditors() {
     GtkWidget* const editors = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
     gtk_box_set_homogeneous(GTK_BOX(editors), TRUE);
     for (const Side side : {Left, Right}) {
-        Pane& pane  = panes_[side];
-        pane.editor = gtk_text_view_new();
-        pane.buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(pane.editor));
-        gtk_text_view_set_monospace(GTK_TEXT_VIEW(pane.editor), TRUE);
-        gtk_text_view_set_left_margin(GTK_TEXT_VIEW(pane.editor), 6);
-        gtk_text_view_set_accepts_tab(GTK_TEXT_VIEW(pane.editor), FALSE);
-        connect(
-            pane.buffer, "changed",
-            +[](GtkTextBuffer* const buffer, const gpointer window) {
-                static_cast<MainWindow*>(window)->onEdited(buffer);
-            },
-            this);
-        GtkWidget* const scroller = gtk_scrolled_window_new();
-        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), pane.editor);
-        gtk_box_append(GTK_BOX(editors), scroller);
+        panes_[side].editor.onEdited = [this, side] { onEdited(side); };
+        gtk_box_append(GTK_BOX(editors), panes_[side].editor.widget());
     }
     return editors;
 }
@@ -272,20 +275,31 @@ void MainWindow::openFiles(const std::vector<GFile*>& files, const Side single) 
     }
 }
 
-void MainWindow::onEdited(const GtkTextBuffer* const buffer) {
-    const Side side = buffer == panes_[Left].buffer ? Left : Right;
-    if (!settingText_ && documents_.hasFile(side)
-        && documents_.edited(side, gtk_text_buffer_get_char_count(panes_[side].buffer) == 0)) {
+void MainWindow::onEdited(const Side side) {
+    panes_[side].recolored = false;
+    if (recolorTimer_ != 0) { // start again with every key, so typing stays fast
+        g_source_remove(recolorTimer_);
+    }
+    recolorTimer_ = g_timeout_add(
+        kRecolorDelay,
+        [](const gpointer window) -> gboolean {
+            static_cast<MainWindow*>(window)->recolorTimer_ = 0;
+            static_cast<MainWindow*>(window)->recolorEditors();
+            return G_SOURCE_REMOVE;
+        },
+        this);
+    if (documents_.hasFile(side) && documents_.edited(side, panes_[side].editor.isEmpty())) {
         updateLabel(side);
     }
 }
 
 void MainWindow::showDiff() {
-    Comparison comparison(editorText(Left), editorText(Right), options_);
+    Comparison comparison(panes_[Left].editor.text(), panes_[Right].editor.text(), options_);
     showingDiff_              = true;
     const bool hasDifferences = !comparison.blocks().empty();
     gtk_stack_set_visible_child_name(GTK_STACK(stack_), "diff");
     view_.setComparison(std::move(comparison));
+    applyLanguages();
     view_.focus();
     gtk_button_set_label(GTK_BUTTON(toggle_), kEdit);
     setEnabled("edit", true);
@@ -297,12 +311,12 @@ void MainWindow::showDiff() {
 void MainWindow::showEditors() {
     showingDiff_ = false;
     gtk_stack_set_visible_child_name(GTK_STACK(stack_), "editors");
-    gtk_widget_grab_focus(panes_[Left].editor);
+    panes_[Left].editor.focus();
     gtk_button_set_label(GTK_BUTTON(toggle_), kCompare);
     for (const char* const name : {"edit", "previous", "next", "copy-diff"}) {
         setEnabled(name, false);
     }
-    updateStatus();
+    recolorEditors();
 }
 
 void MainWindow::refreshDiff() {
@@ -311,21 +325,27 @@ void MainWindow::refreshDiff() {
     }
 }
 
-std::u16string MainWindow::editorText(const Side side) const {
-    GtkTextIter start, end;
-    gtk_text_buffer_get_bounds(panes_[side].buffer, &start, &end);
-    const UniqueString text(gtk_text_buffer_get_text(panes_[side].buffer, &start, &end, TRUE));
-    return fromUtf8(text.get()).value_or(std::u16string());
+void MainWindow::setEditorText(const Side side, const std::u16string& text) {
+    panes_[side].editor.setText(text);
+    panes_[side].recolored = false;
 }
 
-void MainWindow::setEditorText(const Side side, const std::u16string& text) {
-    const std::string utf8 = toUtf8(text);
-    settingText_           = true;
-    gtk_text_buffer_set_text(panes_[side].buffer, utf8.data(), static_cast<int>(utf8.size()));
-    settingText_ = false;
-    GtkTextIter start;
-    gtk_text_buffer_get_start_iter(panes_[side].buffer, &start);
-    gtk_text_buffer_place_cursor(panes_[side].buffer, &start);
+// Colours the panes for their current text and language.
+void MainWindow::recolorEditors() {
+    if (showingDiff_) {
+        return; // showEditors does this later
+    }
+    for (const Side side : {Left, Right}) {
+        if (!panes_[side].recolored) {
+            editorColors_.setText(side, panes_[side].editor.text());
+            panes_[side].recolored = true;
+        }
+    }
+    editorColors_.update(documents_);
+    for (const Side side : {Left, Right}) {
+        panes_[side].editor.setColors(editorColors_, side);
+    }
+    updateStatus();
 }
 
 bool MainWindow::loadFile(const Side side, GFile* const file) {
@@ -345,6 +365,7 @@ bool MainWindow::loadFile(const Side side, GFile* const file) {
     setEditorText(side, text->text);
     documents_.loaded(side, fromUtf8(name.get()).value_or(u"file"), std::move(text->description));
     updateLabel(side);
+    recolorEditors();
     return true;
 }
 
@@ -363,17 +384,30 @@ void MainWindow::chooseFile(const Side side) {
         new FileRequest{this, side});
 }
 
-void MainWindow::swapSides() {
-    // The views keep the buffers alive, so hold on to them while exchanging them.
-    const UniqueObject<GObject> left(G_OBJECT(g_object_ref(panes_[Left].buffer)));
-    const UniqueObject<GObject> right(G_OBJECT(g_object_ref(panes_[Right].buffer)));
-    std::swap(panes_[Left].buffer, panes_[Right].buffer);
-    for (const Pane& pane : panes_) {
-        gtk_text_view_set_buffer(GTK_TEXT_VIEW(pane.editor), pane.buffer);
+void MainWindow::onLanguageChosen(const int choice) {
+    documents_.chooseLanguage(choice);
+    if (showingDiff_) {
+        applyLanguages();
+        updateStatus();
+        view_.focus();
+    } else {
+        recolorEditors();
+        panes_[Left].editor.focus();
     }
+}
+
+void MainWindow::applyLanguages() {
+    const Comparison& comparison = view_.viewer().comparison();
+    view_.setLanguages(documents_.languages(comparison.text(Left), comparison.text(Right)));
+}
+
+void MainWindow::swapSides() {
+    panes_[Left].editor.swapTexts(panes_[Right].editor);
+    panes_[Left].recolored = panes_[Right].recolored = false;
     documents_.swapSides();
     updateLabel(Left);
     updateLabel(Right);
+    recolorEditors();
     refreshDiff();
 }
 
@@ -388,8 +422,12 @@ void MainWindow::updateLabel(const Side side) const {
 }
 
 void MainWindow::updateStatus() const {
-    const DiffViewer& viewer = view_.viewer();
+    const Comparison& comparison = view_.viewer().comparison();
+    const auto language          = [&](const auto& texts) {
+        return documents_.foundLanguage(texts.text(Left), texts.text(Right));
+    };
     const std::u16string text =
-        showingDiff_ ? comparisonStatus(viewer.comparison(), viewer.currentBlock(), options_) : kEditingStatus;
+        showingDiff_ ? comparisonStatus(comparison, view_.viewer().currentBlock(), options_, language(comparison))
+                     : editingStatus(language(editorColors_));
     gtk_label_set_text(GTK_LABEL(status_), toUtf8(text).c_str());
 }

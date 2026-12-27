@@ -1,12 +1,15 @@
 #ifndef DIFFCHECKER_APP_DIFF_VIEWER_HPP
 #define DIFFCHECKER_APP_DIFF_VIEWER_HPP
 
+#include <array>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "app/canvas.hpp"
 #include "core/comparison.hpp"
+#include "core/highlighter.hpp"
+#include "core/languages.hpp"
 
 enum class Scroll {
     LineUp,
@@ -23,11 +26,16 @@ enum class Scroll {
     LineEnd
 };
 
+Color textColor(TextStyle style); // readable on every background that a DiffViewer draws
+
 // Shows a Comparison, side by side or inline: scrolling, moving between differences, and drawing. It knows nothing
 // about windows. After any change, the platform redraws and updates its scroll bars.
 class DiffViewer {
 public:
     void setComparison(Comparison newComparison); // also jumps to the first difference
+
+    // The language of each side, for colouring the text. A new comparison starts as plain text.
+    void setLanguages(const std::array<const Language*, 2>& languages);
 
     const Comparison& comparison() const {
         return comparison_;
@@ -90,9 +98,11 @@ private:
     void drawSign(Canvas& canvas, int x, int y, bool added) const;
     void drawNumber(Canvas& canvas, int x, int y, int line) const;
     void drawLine(
-        Canvas& canvas, const Rect& area, std::u16string_view s, const std::vector<Range>& marks, Color markColor);
+        Canvas& canvas, const Rect& area, Side side, int line, const std::vector<Range>& marks, Color markColor);
+    void drawText(Canvas& canvas, const Rect& area) const;
 
     Comparison comparison_;
+    std::array<Highlighter, 2> highlighters_;
     bool inline_ = false;
     int width_ = 0, height_ = 0;
     int dpi_ = 96, charWidth_ = 8, rowHeight_ = 16;
@@ -100,6 +110,7 @@ private:
     // Scratch buffers reused for every line drawn.
     std::u16string chars_;
     std::vector<int> sources_, extents_;
+    std::vector<TextStyle> styles_;
 };
 
 #endif // DIFFCHECKER_APP_DIFF_VIEWER_HPP

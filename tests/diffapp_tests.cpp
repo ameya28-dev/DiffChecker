@@ -1,9 +1,11 @@
 #include <algorithm>
+#include <array>
 #include <string>
 #include <vector>
 
 #include "app/diff_viewer.hpp"
 #include "app/documents.hpp"
+#include "app/editor_colors.hpp"
 #include "check.hpp"
 #include "core/unicode.hpp"
 
@@ -26,14 +28,15 @@ namespace {
         struct Text {
             int x = 0, y = 0;
             std::u16string s;
+            Color color;
         };
 
         void fill(const Rect& area, const Color color) override {
             fills.push_back({area, color});
         }
 
-        void text(const int x, const int y, const std::u16string_view s, Color, const Rect&) override {
-            texts.push_back({x, y, std::u16string(s)});
+        void text(const int x, const int y, const std::u16string_view s, const Color color, const Rect&) override {
+            texts.push_back({x, y, std::u16string(s), color});
         }
 
         void measure(const std::u16string_view s, std::vector<int>& extents) override {
@@ -158,9 +161,47 @@ namespace {
         CHECK(canvas.filled({170, 20, 220, 40}, {255, 184, 176}));
     }
 
+    // The colour of the text drawn at a place, or black if there is none.
+    Color colorAt(const RecordingCanvas& canvas, const int x, const int y) {
+        const auto found =
+            std::ranges::find_if(canvas.texts, [&](const RecordingCanvas::Text& t) { return t.x == x && t.y == y; });
+        return found == canvas.texts.end() ? Color{} : found->color;
+    }
+
+    void codeIsColored() {
+        const Language* const cpp = languageOfFile(u"a.cpp");
+        DiffViewer v = viewerOf(u"int x = 1; // one\n\treturn;\n", u"int x = 1; // one\n\treturn;\n", 1014, 200);
+        v.setLanguages({cpp, &plainText()});
+        RecordingCanvas canvas;
+        v.paint(canvas);
+        CHECK(canvas.drew(60, 0, u"int ") && canvas.drew(100, 0, u"x = ") && canvas.drew(140, 0, u"1"));
+        CHECK(canvas.drew(150, 0, u"; ") && canvas.drew(170, 0, u"// one"));
+        CHECK(canvas.drew(100, 20, u"return")); // after the tab
+        CHECK(canvas.drew(560, 0, u"int x = 1; // one")); // plain text is drawn in one go
+        CHECK(same(colorAt(canvas, 100, 0), colorAt(canvas, 560, 0)));
+        CHECK(!same(colorAt(canvas, 60, 0), colorAt(canvas, 100, 0)));
+        CHECK(!same(colorAt(canvas, 60, 0), colorAt(canvas, 170, 0)));
+
+        v.setComparison(Comparison(u"int x;\n", u"int x;\n", {}));
+        RecordingCanvas plain;
+        v.paint(plain);
+        CHECK(plain.drew(60, 0, u"int x;"));
+    }
+
+    void scrolledCodeIsColored() {
+        const std::u16string line = u"\"" + std::u16string(100, u'a') + u"\" return\n";
+        DiffViewer v              = viewerOf(line, line, 414, 200);
+        v.setLanguages({languageOfFile(u"a.cpp"), languageOfFile(u"a.cpp")});
+        v.scrollTo(0, 100);
+        RecordingCanvas canvas;
+        v.paint(canvas);
+        CHECK(v.column() == 97 && canvas.drew(60, 0, u"aaaa\" ") && canvas.drew(120, 0, u"return"));
+    }
+
     void onlyVisibleTextIsDrawn() {
         const std::u16string longLine(100000, u'x');
         DiffViewer v = viewerOf(lines(200000, {}) + longLine, lines(200000, {}) + longLine, 1000, 600);
+        v.setLanguages({languageOfFile(u"a.md"), languageOfFile(u"a.md")});
         v.scroll(Scroll::Bottom);
         RecordingCanvas canvas;
         v.paint(canvas);
@@ -185,6 +226,55 @@ namespace {
         CHECK(d.edited(Right, true) && d.label(Right) == u"Changed: paste text, or drop a file here");
     }
 
+    void languagesAreFound() {
+        const Comparison code(u"#include <a>\n", u"int a;\n", {});
+        const Comparison text(u"one\n", u"two\n", {});
+        const Language* const cpp    = languageOfFile(u"a.cpp");
+        const Language* const python = languageOfFile(u"a.py");
+        using Pair                   = std::array<const Language*, 2>;
+        Documents d;
+        CHECK((d.languages(text.text(Left), text.text(Right)) == Pair{&plainText(), &plainText()})
+              && d.foundLanguage(text.text(Left), text.text(Right)).empty());
+        CHECK((d.languages(code.text(Left), code.text(Right)) == Pair{cpp, cpp})
+              && d.foundLanguage(code.text(Left), code.text(Right)) == u"C++");
+        d.loaded(Right, u"b.py", u"");
+        CHECK((d.languages(text.text(Left), text.text(Right)) == Pair{python, python})); // pasted text is like the file
+        CHECK((d.languages(code.text(Left), code.text(Right)) == Pair{cpp, python})
+              && d.foundLanguage(code.text(Left), code.text(Right)) == u"C++ and Python");
+        d.loaded(Left, u"notes.txt", u"");
+        CHECK((d.languages(code.text(Left), code.text(Right)) == Pair{&plainText(), python}));
+
+        const std::vector<std::u16string> choices = Documents::languageChoices();
+        const auto chosen                         = std::ranges::find(choices, u"Python") - choices.begin();
+        d.chooseLanguage(static_cast<int>(chosen));
+        CHECK((d.languages(code.text(Left), code.text(Right)) == Pair{python, python})
+              && d.foundLanguage(code.text(Left), code.text(Right)).empty());
+        d.chooseLanguage(0);
+        CHECK((d.languages(code.text(Left), code.text(Right)) == Pair{&plainText(), python}));
+    }
+
+    void editedTextIsColored() {
+        Documents d;
+        EditorColors colors;
+        colors.setText(Left, u"#include <a>\rint x;\r");
+        colors.setText(Right, u"int 12");
+        colors.update(d);
+        const std::vector<StyledRun> left = colors.runs(Left, 1), right = colors.runs(Right, 0);
+        CHECK(left.size() == 1 && left[0].begin == 0 && left[0].end == 3 && left[0].style == TextStyle::Name);
+        CHECK(right.size() == 2 && right[1].begin == 4 && right[1].end == 6); // in the language of the other side
+        colors.setText(Left, u"int x;");
+        colors.update(d);
+        CHECK(colors.runs(Left, 0).empty() && colors.runs(Right, 0).empty());
+        d.loaded(Left, u"a.c", u"");
+        colors.update(d);
+        CHECK(colors.runs(Left, 0).size() == 1);
+        colors.setText(Left, std::u16string(100000, u'1'));
+        colors.update(d);
+        CHECK(colors.runs(Left, 0).size() == 1 && colors.runs(Left, 0)[0].end == 1000);
+        CHECK(
+            editingStatus(u"C") == std::u16string(u"C   |   ") + kEditingStatus && editingStatus({}) == kEditingStatus);
+    }
+
     void statusDescribesTheComparison() {
         CHECK(comparisonStatus(Comparison(u"a\n", u"a\n", {}), -1, {}) == u"No line differences");
         CHECK(comparisonStatus(Comparison(u"a\n", u"A\n", {true, true}), -1, {true, true})
@@ -193,6 +283,7 @@ namespace {
         CHECK(comparisonStatus(c, 0, {true, false})
               == u"Difference 1 of 1   |   Lines: 1 changed, 0 removed, 1 added, ignoring whitespace"
                  u"   |   Only one text ends with a line break");
+        CHECK(comparisonStatus(Comparison(u"a\n", u"a\n", {}), -1, {}, u"C++") == u"No line differences   |   C++");
     }
 
 } // namespace
@@ -204,7 +295,11 @@ int main() {
     stripScrolls();
     rowsAreDrawnSideBySide();
     rowsAreDrawnInline();
+    codeIsColored();
+    scrolledCodeIsColored();
     onlyVisibleTextIsDrawn();
+    languagesAreFound();
+    editedTextIsColored();
     labelsFollowTheFiles();
     statusDescribesTheComparison();
     return reportChecks();

@@ -43,9 +43,19 @@ There is no app yet. The Linux commands build the comparison code and its tests.
 
     DiffChecker [left-file [right-file]]
 
+Diff Checker colours code, also while you edit it, in over 30 languages, including C, C++, Python, JavaScript,
+TypeScript, Bash, Markdown, JSON, YAML and TOML. The language comes from the file's name, or from the text when that is
+clear. To choose it yourself, use the list in the bottom right corner.
+
 | Key | Action |
 | --- | --- |
 | F5 | Compare |
 | Esc | Back to editing |
 | F7 / F8 | Previous / next difference |
+| Ctrl+Tab | Move from an edit pane to the next control (Tab types a tab) |
 | Ctrl+1 / Ctrl+2 | Open the left / right file |
+
+## Licences
+
+The colouring uses [Lexilla](https://www.scintilla.org/Lexilla.html), whose source is in `third_party/lexilla`. Its
+licence is in [License.txt](third_party/lexilla/License.txt).

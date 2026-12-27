@@ -1,11 +1,15 @@
 #include <algorithm>
+#include <iterator>
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "check.hpp"
 #include "core/comparison.hpp"
 #include "core/diff_engine.hpp"
+#include "core/highlighter.hpp"
+#include "core/languages.hpp"
 #include "core/text_decoding.hpp"
 #include "core/unicode.hpp"
 
@@ -65,6 +69,9 @@ namespace {
         CHECK(TextLines(u"a\n", false).count() == 1);
         CHECK(TextLines(u"\n\n", false).count() == 2);
         CHECK(TextLines(u"", false).count() == 0 && TextLines(u"", false).endsWithNewline());
+        const TextLines lines(u"ab\r\n\rc", false);
+        CHECK(lines.start(1) == 4 && lines.start(2) == 5);
+        CHECK(lines.lineAt(0) == 0 && lines.lineAt(3) == 0 && lines.lineAt(4) == 1 && lines.lineAt(99) == 2);
     }
 
     void optionsAreRespected() {
@@ -131,6 +138,108 @@ namespace {
         CHECK(!fromUtf8("\xFF"));
     }
 
+    // One letter for the style of each character, with lines separated by '/'.
+    std::string stylesOf(const std::u16string& text, const std::u16string& file) {
+        const TextLines lines(text, false);
+        const Language* const language = languageOfFile(file);
+        Highlighter highlighter(lines, language ? *language : plainText());
+        std::vector<TextStyle> styles;
+        std::string out;
+        for (int i = 0; i < lines.count(); ++i) {
+            highlighter.styleLine(i, lines.line(i).size(), styles);
+            out += i > 0 ? "/" : "";
+            for (const TextStyle style : styles) {
+                out += ".cknsdp"[static_cast<size_t>(style)];
+            }
+        }
+        return out;
+    }
+
+    void codeIsHighlighted() {
+        // In stylesOf: c comment, k keyword, n name, s string, d number, p directive.
+        CHECK(stylesOf(u"if (x) /* a\nb */ int y = 10;", u"a.cpp") == "kk.....cccc/cccc.nnn.....dd.");
+        CHECK(stylesOf(u"#if 0\nreturn R\"(a\nb)\";\n#endif", u"a.h") == "ppppp/kkkkkk.ssss/sss./pppppp");
+        CHECK(stylesOf(u"def f(): # a\n    return 'b'", u"A.PY") == "kkk.n....ccc/....kkkkkk.sss");
+        CHECK(stylesOf(u"let a = `x\ny`; // b", u"a.ts") == "kkk.....ss/ss..cccc");
+        CHECK(stylesOf(u"{\"a\": [1, true]} // b", u"a.json") == ".nnn...d..kkkk...cccc");
+        CHECK(stylesOf(u"a: true # b\n- c: 12", u"a.yml") == "n.kkkkkkccc/nnn.ddd");
+        CHECK(stylesOf(u"[a]\nb = \"c\" # d", u"a.toml") == "kkk/n...sss.ccc");
+        CHECK(stylesOf(u"# a\nb `c`", u"README.md") == "kkk/..sss");
+        CHECK(stylesOf(u"for a in $b; do # c", u"a.sh") == "kkk...kk.nn..kk.ccc");
+        CHECK(stylesOf(u"set(A \"b\") # c", u"CMakeLists.txt") == "kkk...sss..ccc");
+        CHECK(stylesOf(u"<a b=\"c\">d</a>", u"a.html") == "kkknksssk.kkkk");
+        CHECK(stylesOf(u"int x;", u"a.txt").empty());
+        CHECK(stylesOf(u"", u"a.cpp").empty());
+    }
+
+    // Positions in UTF-16 and UTF-8 differ here. The text ends with half of a surrogate pair.
+    void highlightsFollowUnicode() {
+        CHECK(stylesOf(u"\"\xE9\x65E5\xD83D\xDE00\" 1 // \xD83D", u"a.cpp") == "ssssss.d.cccc");
+    }
+
+    // The text is read in parts, whatever order the lines are asked for.
+    void highlightsCarryOverParts() {
+        std::u16string text = u"/*\n";
+        for (int i = 0; i < 5000; ++i) {
+            text += u"int\n";
+        }
+        text += u"*/ int";
+        const TextLines lines(text, false);
+        Highlighter highlighter(lines, *languageOfFile(u"a.cpp"));
+        std::vector<TextStyle> styles;
+        highlighter.styleLine(10, 3, styles);
+        CHECK(styles == std::vector(3, TextStyle::Comment));
+        highlighter.styleLine(5001, 6, styles);
+        CHECK(styles[1] == TextStyle::Comment && styles[3] == TextStyle::Name);
+        highlighter.styleLine(4000, 1, styles);
+        CHECK(styles == std::vector(1, TextStyle::Comment));
+    }
+
+    // Every lexer must cope with any text, and with being asked for it in parts.
+    void everyLanguageReadsAnyText() {
+        std::mt19937 random(1); // NOLINT(cert-msc51-cpp): the same text every time
+        constexpr std::u16string_view kPieces[] = {u"\n", u"\n", u" ", u"\t", u"\"", u"'", u"`", u"\\", u"/", u"*",
+            u"#", u"<", u">", u"<?php ", u"?>", u"<script>", u"{", u"}", u"(", u")", u"[", u"]", u"$", u"@", u"-",
+            u"---", u"=", u":", u"%", u"&", u"|", u"R\"(", u"<<EOF", u"EOF", u"if", u"def", u"return", u"12", u"0x",
+            u"a", u"\xE9", u"\x65E5", u"\xD83D\xDE00", u"\xD83D", u"\x01"};
+        std::u16string text;
+        for (int i = 0; i < 20000; ++i) {
+            text += kPieces[random() % std::size(kPieces)];
+        }
+        const TextLines lines(text, false);
+        std::vector<TextStyle> styles;
+        for (const Language& language : allLanguages()) {
+            Highlighter highlighter(lines, language);
+            for (int i = 0; i < lines.count(); ++i) {
+                highlighter.styleLine(i, lines.line(i).size(), styles);
+                CHECK(styles.size() == (language.lexer ? lines.line(i).size() : 0));
+            }
+        }
+    }
+
+    void languagesAreRecognized() {
+        const auto file = [](const std::u16string_view path) {
+            const Language* const language = languageOfFile(path);
+            return language ? language->name : u"none";
+        };
+        CHECK(file(u"C:\\a.b\\Main.CPP") == u"C++" && file(u"/a.py/x.c") == u"C" && file(u"a.d.ts") == u"TypeScript");
+        CHECK(file(u"/a/CMakeLists.txt") == u"CMake" && file(u"Makefile") == u"Makefile"
+              && file(u"a.txt") == u"Plain text");
+        CHECK(file(u"") == u"none" && file(u"a") == u"none" && file(u"a.") == u"none" && file(u"cpp") == u"none"
+              && file(u"a.zzz") == u"none");
+        const auto text = [](const std::u16string& s) {
+            const Language* const language = languageOfText(TextLines(s, false));
+            return language ? language->name : u"none";
+        };
+        CHECK(text(u"#!/usr/bin/env -S python3.12 -u\n") == u"Python" && text(u"#! /bin/sh") == u"Shell");
+        CHECK(text(u"#!") == u"none" && text(u"#!/bin/unknown") == u"none");
+        CHECK(text(u"// a\n\n#include <print>\n") == u"C++" && text(u"\n<!DOCTYPE html>") == u"HTML");
+        CHECK(text(u"{\n  \"a\": 1\n}") == u"JSON" && text(u"[{") == u"JSON" && text(u"{ a }") == u"none");
+        CHECK(text(u"--- a\n+++ b\n") == u"Diff" && text(u"--- a\nb") == u"none" && text(u"<?xml version") == u"XML");
+        CHECK(text(u"x = 1\ndef f(a):\n") == u"Python" && text(u"def f(a)\nend") == u"none");
+        CHECK(text(u"") == u"none" && text(u"some words") == u"none");
+    }
+
     void charactersAreClassified() {
         std::u16string s = u"AZ[ \xC9\x0416\x03A9\x0130 \xD801\xDC00 \xD801"; // ends with half a pair
         toLower(s);
@@ -151,6 +260,11 @@ int main() {
     unifiedDiffIsCorrect();
     encodingsAreDetected();
     charactersAreClassified();
+    codeIsHighlighted();
+    highlightsFollowUnicode();
+    highlightsCarryOverParts();
+    everyLanguageReadsAnyText();
+    languagesAreRecognized();
     textIsConverted();
     return reportChecks();
 }

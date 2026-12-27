@@ -7,7 +7,10 @@
 #include <vector>
 
 #include "app/documents.hpp"
+#include "app/editor_colors.hpp"
+#include "platform/linux/choice_button.hpp"
 #include "platform/linux/diff_view.hpp"
+#include "platform/linux/text_editor.hpp"
 
 // The application window: a header bar, two text panes to edit, and the diff view.
 class MainWindow {
@@ -15,16 +18,16 @@ public:
     explicit MainWindow(GtkApplication* application);
     MainWindow(const MainWindow&)            = delete;
     MainWindow& operator=(const MainWindow&) = delete;
-    ~MainWindow()                            = default;
+    ~MainWindow();
 
     // One file goes to `single`. Two files are compared right away.
     void openFiles(const std::vector<GFile*>& files, Side single = Left);
 
 private:
     struct Pane {
-        GtkWidget* editor     = nullptr;
-        GtkTextBuffer* buffer = nullptr;
-        GtkWidget* label      = nullptr;
+        TextEditor editor;
+        GtkWidget* label = nullptr;
+        bool recolored   = false; // whether the colours are for the current text
     };
 
     using Handler = void (*)(MainWindow&);
@@ -39,15 +42,17 @@ private:
 
     void onViewChanged(GSimpleAction* action, GVariant* state);
     bool onDrop(const GValue* value, double x);
-    void onEdited(const GtkTextBuffer* buffer);
+    void onEdited(Side side);
 
     void showDiff();
     void showEditors();
     void refreshDiff(); // compares again if the diff is showing
-    std::u16string editorText(Side side) const;
     void setEditorText(Side side, const std::u16string& text);
+    void recolorEditors();
     bool loadFile(Side side, GFile* file);
     void chooseFile(Side side);
+    void onLanguageChosen(int choice);
+    void applyLanguages(); // to the diff
     void swapSides();
     void copyDiff();
 
@@ -59,11 +64,13 @@ private:
     GtkWidget* stack_  = nullptr;
     GtkWidget* status_ = nullptr;
     std::array<Pane, 2> panes_;
+    ChoiceButton language_;
     Documents documents_;
+    EditorColors editorColors_;
+    guint recolorTimer_ = 0;
     DiffView view_;
     Options options_;
     bool showingDiff_ = false;
-    bool settingText_ = false; // true while the program, not the user, changes a pane
 };
 
 #endif // DIFFCHECKER_PLATFORM_LINUX_MAIN_WINDOW_HPP

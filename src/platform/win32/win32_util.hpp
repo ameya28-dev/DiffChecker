@@ -40,14 +40,6 @@ inline const char16_t* asUtf16(const wchar_t* s) {
     return reinterpret_cast<const char16_t*>(s);
 }
 
-inline std::u16string windowText(HWND hwnd) {
-    std::u16string s(static_cast<size_t>(GetWindowTextLengthW(hwnd)), u'\0');
-    if (!s.empty()) {
-        s.resize(static_cast<size_t>(GetWindowTextW(hwnd, asWide(s.data()), static_cast<int>(s.size()) + 1)));
-    }
-    return s;
-}
-
 // Window procedure that forwards to T::handle(message, wParam, lParam).
 // T needs a public `HWND hwnd_`. Pass `this` as the last CreateWindowEx argument.
 template <class T>

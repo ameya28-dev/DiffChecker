@@ -1,6 +1,7 @@
 #ifndef DIFFCHECKER_PLATFORM_WIN32_DIFF_VIEW_HPP
 #define DIFFCHECKER_PLATFORM_WIN32_DIFF_VIEW_HPP
 
+#include <array>
 #include <functional>
 
 #include "app/diff_viewer.hpp"
@@ -20,6 +21,7 @@ public:
     }
 
     void setComparison(Comparison comparison);
+    void setLanguages(const std::array<const Language*, 2>& languages);
     void setInline(bool on);
     void setFont(HFONT font, int dpi);
     void goToBlock(int index);
