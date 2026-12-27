@@ -1,0 +1,131 @@
+// Plain checks with no test framework, so the project has no dependencies.
+#include <algorithm>
+#include <cstdio>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "comparison.hpp"
+#include "diff_engine.hpp"
+#include "text_file.hpp"
+
+namespace {
+
+int failures = 0;
+
+#define CHECK(condition)                                                                                               \
+    do {                                                                                                               \
+        if (!(condition)) {                                                                                            \
+            std::printf("%s:%d: failed: %s\n", __FILE__, __LINE__, #condition);                                        \
+            ++failures;                                                                                                \
+        }                                                                                                              \
+    } while (false)
+
+int longestCommonSubsequence(const std::vector<int> &a, const std::vector<int> &b) {
+    std::vector<std::vector<int>> best(a.size() + 1, std::vector<int>(b.size() + 1));
+    for (size_t i = 1; i <= a.size(); ++i)
+        for (size_t j = 1; j <= b.size(); ++j)
+            best[i][j] = a[i - 1] == b[j - 1] ? best[i - 1][j - 1] + 1 : std::max(best[i - 1][j], best[i][j - 1]);
+    return best[a.size()][b.size()];
+}
+
+std::vector<int> unflagged(const std::vector<int> &v, const std::vector<bool> &flags) {
+    std::vector<int> out;
+    for (size_t i = 0; i < v.size(); ++i)
+        if (!flags[i]) out.push_back(v[i]);
+    return out;
+}
+
+void engineMatchesBruteForce() {
+    std::mt19937 random(5);
+    const auto below = [&](unsigned n) { return static_cast<int>(random() % n); };
+    for (int round = 0; round < 20000; ++round) {
+        const auto alphabet = static_cast<unsigned>(1 + below(8));
+        std::vector<int> a(static_cast<size_t>(below(40))), b(static_cast<size_t>(below(40)));
+        for (int &x : a) x = below(alphabet);
+        for (int &x : b) x = below(alphabet);
+        const DiffFlags flags = diffIds(a, b);
+        const std::vector<int> common = unflagged(a, flags.left);
+        CHECK(common == unflagged(b, flags.right));
+        CHECK(static_cast<int>(common.size()) == longestCommonSubsequence(a, b));
+    }
+}
+
+void engineStaysValidPastTheCostLimit() {
+    std::mt19937 random(7);
+    std::vector<int> a(20000), b(20000);
+    for (int &x : a) x = static_cast<int>(random() % 3000);
+    for (int &x : b) x = static_cast<int>(random() % 3000);
+    const DiffFlags flags = diffIds(a, b);
+    CHECK(unflagged(a, flags.left) == unflagged(b, flags.right));
+}
+
+void linesAreSplit() {
+    const TextLines t(L"a\r\nb\nc\rd", false);
+    CHECK(t.count() == 4 && t.line(0) == L"a" && t.line(3) == L"d" && !t.endsWithNewline());
+    CHECK(TextLines(L"a\n", false).count() == 1);
+    CHECK(TextLines(L"\n\n", false).count() == 2);
+    CHECK(TextLines(L"", false).count() == 0 && TextLines(L"", false).endsWithNewline());
+}
+
+void optionsAreRespected() {
+    const std::wstring a = L"one\ntwo\tx\nHello World\n", b = L"one\nTWO x\nhello  world\n";
+    CHECK(Comparison(a, b, {}).blocks().size() == 1);
+    CHECK(!Comparison(a, b, {true, false}).blocks().empty());
+    CHECK(!Comparison(a, b, {false, true}).blocks().empty());
+    CHECK(Comparison(a, b, {true, true}).blocks().empty());
+}
+
+void changedWordsAreHighlighted() {
+    const Comparison c(L"return price;\n", L"return price * count;\n", {});
+    CHECK(c.rows().size() == 1 && c.rows()[0].similar);
+    const auto &marks = c.highlights(0);
+    CHECK(marks[Left].empty());
+    CHECK(marks[Right].size() == 1 && marks[Right][0].begin == 12 && marks[Right][0].end == 20);
+}
+
+void similarLinesArePaired() {
+    const Comparison c(L"int total = 0;\n", L"// something unrelated\nint total = 1;\n", {});
+    CHECK(c.rows().size() == 2);
+    CHECK(c.rows()[0].left == -1 && c.rows()[1].left == 0 && c.rows()[1].right == 1 && c.rows()[1].similar);
+    const Stats s = c.stats();
+    CHECK(s.changed == 1 && s.added == 1 && s.removed == 0);
+}
+
+void unifiedDiffIsCorrect() {
+    const Comparison c(L"1\n2\n3\n4\n5\n6\n7\n8\n9\n", L"1\n2\n3\n4\nfive\n6\n7\n8\n9", {});
+    CHECK(c.unifiedDiff(L"a", L"b") == L"--- a\r\n+++ b\r\n@@ -2,7 +2,7 @@\r\n 2\r\n 3\r\n 4\r\n-5\r\n+five\r\n 6\r\n 7\r\n 8\r\n");
+    CHECK(Comparison(L"", L"x\n", {}).unifiedDiff(L"a", L"b") == L"--- a\r\n+++ b\r\n@@ -0,0 +1,1 @@\r\n+x\r\n");
+}
+
+void encodingsAreDetected() {
+    using namespace std::string_literals;
+    CHECK(decodeText("a\nb").text == L"a\r\nb" && decodeText("a\nb").description == L"UTF-8, LF");
+    CHECK(decodeText("\xEF\xBB\xBFx").text == L"x" && decodeText("\xEF\xBB\xBFx").description == L"UTF-8 BOM, one line");
+    CHECK(decodeText("\xFF\xFEh\0i\0"s).text == L"hi");
+    CHECK(decodeText("\xFE\xFF\0h\0i"s).text == L"hi");
+    CHECK(decodeText("\xE6\x97\xA5").text == L"\x65E5");
+    CHECK(decodeText("caf\xE9").description == L"ANSI, one line");
+    CHECK(decodeText("a\r\nb\nc").description == L"UTF-8, mixed line endings");
+    CHECK(decodeText("a\0b"s).text == L"a\xFFFD" L"b");
+    CHECK(decodeText("").text.empty());
+}
+
+} // namespace
+
+#ifdef __MINGW32__
+int wmain() { // -municode expects wmain
+#else
+int main() {
+#endif
+    engineMatchesBruteForce();
+    engineStaysValidPastTheCostLimit();
+    linesAreSplit();
+    optionsAreRespected();
+    changedWordsAreHighlighted();
+    similarLinesArePaired();
+    unifiedDiffIsCorrect();
+    encodingsAreDetected();
+    if (failures == 0) std::puts("All tests passed");
+    return failures == 0 ? 0 : 1;
+}
