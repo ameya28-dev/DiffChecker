@@ -67,9 +67,8 @@ endif()
 # Static analysis: cmake --build --preset x64-debug --target cppcheck
 find_program(CPPCHECK cppcheck HINTS "$ENV{ProgramFiles}/Cppcheck")
 if(CPPCHECK)
-  file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/cppcheck)
   add_custom_target(cppcheck
-    COMMAND ${CPPCHECK} --project=diffchecker.cppcheck --cppcheck-build-dir=${CMAKE_BINARY_DIR}/cppcheck
+    COMMAND ${CPPCHECK} --project=diffchecker.cppcheck
       --std=c++20 --enable=all --inconclusive --check-level=exhaustive --inline-suppr --quiet
       --error-exitcode=1
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
